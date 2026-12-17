@@ -234,7 +234,13 @@ llm:
 concurrency:
   max_concurrent: 5          # 并发 Page Agent 数
   max_retries: 3             # 单次 LLM 调用重试次数
+scan:                        # 可选,需手写
+  exclude:                   # 额外忽略规则,语法同 .gitignore
+    - target/
+    - obj/
 ```
+
+扫描时会应用内置排除规则,并读取项目根目录的 `.gitignore`、`.svnignore`、`.open-zread-ignore` —— SVN 工作副本开箱可用,`.svn` 目录会被自动跳过。
 
 Provider 元数据缓存在 `~/.zread/providers.json`(24 小时 TTL),并随二进制内置一份兜底注册表 —— 离线也能配置。
 

@@ -98,7 +98,7 @@ bun run dev --filter=@open-zread/orchestrator # 只开发特定包
 **职责**: 代码库分析引擎，负责扫描文件、解析 AST、构建三层 Repo Map。
 
 **核心模块**:
-- `scanner/`: 基于 glob + .gitignore 的文件扫描
+- `scanner/`: 目录递归扫描 + 忽略规则（`.gitignore` / `.svnignore` / `.open-zread-ignore` / `scan.exclude`）
 - `parser/`: web-tree-sitter AST 解析，提取导出与签名
   - `wasm-loader.ts`: WASM 解析器加载
   - `language-map.ts`: 语言映射配置

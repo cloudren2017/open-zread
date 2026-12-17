@@ -234,7 +234,13 @@ llm:
 concurrency:
   max_concurrent: 5          # parallel page agents
   max_retries: 3             # per LLM call
+scan:                        # optional, hand-edited
+  exclude:                   # extra ignore patterns, same syntax as .gitignore
+    - target/
+    - obj/
 ```
+
+Scanning applies built-in exclusions plus `.gitignore`, `.svnignore`, and `.open-zread-ignore` at the project root. SVN working copies are scanned normally and `.svn` is skipped; to mirror `svn:ignore` rules, put them in `.svnignore` or `scan.exclude`.
 
 Provider metadata is cached at `~/.zread/providers.json` (24h TTL) with a fallback registry bundled into the binary, so you can configure providers offline.
 

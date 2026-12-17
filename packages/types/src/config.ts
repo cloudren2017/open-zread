@@ -20,6 +20,15 @@ export interface LLMConfig {
 }
 
 /**
+ * ScanConfig - 文件扫描配置
+ *
+ * exclude: 额外忽略规则，语法同 .gitignore，追加在内置规则与忽略文件之后
+ */
+export interface ScanConfig {
+  exclude: string[];
+}
+
+/**
  * AppConfig - Configuration
  */
 export interface AppConfig {
@@ -30,4 +39,5 @@ export interface AppConfig {
     max_concurrent: number;
     max_retries: number;
   };
+  scan?: ScanConfig;
 }

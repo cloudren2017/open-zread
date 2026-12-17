@@ -3,7 +3,7 @@ import { join, extname, relative, resolve } from 'path';
 import Ignore, { type Ignore as IgnoreType } from 'ignore';
 import { createHash } from 'crypto';
 import type { FileManifest, FileInfo } from '@open-zread/types';
-import { logger, getProjectRoot } from '@open-zread/utils';
+import { logger, getProjectRoot, loadConfigSync } from '@open-zread/utils';
 import { SCANNER_CONFIG, LANGUAGE_MAP } from './constants';
 
 function detectLanguage(filePath: string): string {
@@ -11,18 +11,29 @@ function detectLanguage(filePath: string): string {
   return LANGUAGE_MAP[ext] || 'unknown';
 }
 
+async function addIgnoreFile(ig: IgnoreType, projectRoot: string, fileName: string): Promise<void> {
+  try {
+    const content = await readFile(join(projectRoot, fileName), 'utf-8');
+    if (content.trim()) {
+      ig.add(content);
+    }
+  } catch {
+    // 忽略文件不存在，跳过
+  }
+}
+
 async function createIgnoreFilter(projectRoot: string): Promise<IgnoreType> {
   const ig = Ignore();
 
   SCANNER_CONFIG.ignore_patterns.forEach(pattern => ig.add(pattern));
 
-  try {
-    const gitignorePath = join(projectRoot, '.gitignore');
-    const gitignoreContent = await readFile(gitignorePath, 'utf-8');
-    ig.add(gitignoreContent);
-  } catch {
-    // .gitignore not found, ignore
+  for (const fileName of SCANNER_CONFIG.ignore_files) {
+    await addIgnoreFile(ig, projectRoot, fileName);
   }
+
+  // 配置中的规则最后加载，可覆盖内置规则与忽略文件
+  const excludePatterns = loadConfigSync()?.scan?.exclude ?? [];
+  excludePatterns.forEach(pattern => ig.add(pattern));
 
   return ig;
 }

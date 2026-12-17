@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { parse, stringify } from 'yaml';
-import type { AppConfig } from '@open-zread/types';
+import type { AppConfig, ScanConfig } from '@open-zread/types';
 import { ensureDir } from '../file-io';
 
 const CONFIG_PATH = join(homedir(), '.zread', 'config.yaml');
@@ -92,6 +92,9 @@ export function validateConfig(raw: unknown): AppConfig {
     base_url: null,
   };
 
+  // scan 字段验证（可选）
+  const scan = validateScanConfig(config.scan);
+
   return {
     language: config.language as string,
     doc_language: config.doc_language as string,
@@ -105,6 +108,22 @@ export function validateConfig(raw: unknown): AppConfig {
       max_concurrent: concurrency.max_concurrent as number,
       max_retries: concurrency.max_retries as number,
     },
+    ...(scan ? { scan } : {}),
+  };
+}
+
+function validateScanConfig(raw: unknown): ScanConfig | undefined {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+
+  const exclude = (raw as Record<string, unknown>).exclude;
+  if (!Array.isArray(exclude)) {
+    return { exclude: [] };
+  }
+
+  return {
+    exclude: exclude.filter((pattern): pattern is string => typeof pattern === 'string' && pattern.trim().length > 0),
   };
 }
 

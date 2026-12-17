@@ -1,9 +1,12 @@
 export const SCANNER_CONFIG = {
   max_workers: 4,
   max_file_size: 1024 * 1024,
+  // 按顺序读取根目录下的忽略文件，语法同 .gitignore
+  ignore_files: ['.gitignore', '.svnignore', '.open-zread-ignore'],
   ignore_patterns: [
     'node_modules',
     '.git',
+    '.svn',
     '.open-zread',
     'dist',
     'build',
