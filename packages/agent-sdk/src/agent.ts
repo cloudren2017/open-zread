@@ -116,15 +116,19 @@ export class Agent {
   }
 
   /**
-   * Extract provider ID from model name or apiType (for backwards compatibility).
+   * Resolve provider ID / API type from explicit options, baseURL and model name.
    */
   private extractProviderId(): string {
-    // Check baseURL for endpoint format first (Anthropic-compatible endpoints)
+    // Explicit apiType option takes highest priority
+    if (this.cfg.apiType) return this.cfg.apiType
+
+    // Check baseURL for endpoint format (Anthropic-compatible endpoints)
     // This takes priority because the endpoint format determines API compatibility
     const baseUrl = this.apiCredentials.baseUrl?.toLowerCase() || ''
     if (baseUrl.includes('/anthropic')) return 'anthropic'
 
-    // Explicit providerId option (respected when baseURL doesn't indicate format)
+    // Explicit providerId option (known IDs are mapped; unknown IDs with a
+    // baseURL default to OpenAI-compatible in createProvider)
     if (this.cfg.providerId) return this.cfg.providerId
 
     // From model string (e.g., "anthropic/claude-sonnet-4-6")
@@ -132,7 +136,7 @@ export class Agent {
       return this.modelId.split('/')[0]
     }
 
-    // Infer from model name (priority over apiType for custom providers)
+    // Infer from model name
     const modelLower = this.modelId.toLowerCase()
     if (modelLower.includes('claude')) return 'anthropic'
     if (modelLower.includes('gpt') || modelLower.includes('o1') || modelLower.includes('o3')) return 'openai'
@@ -140,12 +144,6 @@ export class Agent {
     if (modelLower.includes('glm')) return 'zhipu'
     if (modelLower.includes('qwen')) return 'qwen'
     if (modelLower.includes('moonshot')) return 'moonshot'
-
-    // Backwards compatibility: infer from apiType (fallback when model name doesn't match)
-    if (this.cfg.apiType === 'openai-completions') {
-      // Use 'openai-compatible' instead of 'openai' to respect user's baseURL
-      return 'openai-compatible'
-    }
 
     // Default
     return 'anthropic'
@@ -287,10 +285,10 @@ export class Agent {
       }
     }
 
-    // Recreate provider if overrides change credentials or providerId
+    // Recreate provider if overrides change credentials, providerId or apiType
     let provider = this.provider
-    if (overrides?.providerId || overrides?.apiKey || overrides?.baseURL) {
-      const resolvedProviderId = overrides.providerId ?? this.providerId
+    if (overrides?.providerId || overrides?.apiKey || overrides?.baseURL || overrides?.apiType) {
+      const resolvedProviderId = overrides.apiType ?? overrides.providerId ?? this.providerId
       provider = createProvider(resolvedProviderId, {
         apiKey: overrides.apiKey ?? this.apiCredentials.key ?? '',
         baseURL: overrides.baseURL ?? this.apiCredentials.baseUrl,
@@ -301,6 +299,7 @@ export class Agent {
     const engine = new QueryEngine({
       cwd,
       model: opts.model || this.modelId,
+      fallbackModels: opts.fallbackModels,
       provider,
       tools,
       systemPrompt,
@@ -458,13 +457,10 @@ export class Agent {
   }
 
   /**
-   * Get the current API type (for backwards compatibility).
-   * @deprecated Use getProviderId() instead
+   * Get the current API type.
    */
   getApiType(): ApiType {
-    // Map providerId to apiType for backwards compatibility
-    if (this.providerId === 'anthropic') return 'anthropic-messages'
-    return 'openai-completions'
+    return this.provider.apiType
   }
 
   /**

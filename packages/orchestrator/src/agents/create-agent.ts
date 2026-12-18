@@ -60,6 +60,8 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
   const apiKey = config.llm.api_key ?? undefined;
   const baseURL = config.llm.base_url ?? undefined;
   const providerId = config.llm.provider ?? undefined;
+  const apiType = config.llm.api_type ?? undefined;
+  const fallbackModels = config.llm.fallback_models;
 
   // 验证必需配置
   if (!model || !apiKey || !baseURL) {
@@ -101,11 +103,12 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
   } : undefined;
 
   // 构建 retryConfig（重试由 agent-sdk 处理）
-  const retryConfig: RetryConfig | undefined = maxRetries > 0 ? {
+  // 始终传入，确保 max_retries: 0 时不会回落到 SDK 默认重试次数
+  const retryConfig: RetryConfig = {
     maxRetries,
     baseDelayMs: 10000,  // 固定 10 秒延迟
     maxDelayMs: 10000,   // 保持兼容性
-    retryableStatusCodes: [401, 403, 429, 500, 502, 503, 529],
+    retryableStatusCodes: [429, 500, 502, 503, 529],
     onRetry: (info) => {
       // 发射 retry 事件通知 UI
       if (onEvent) {
@@ -120,7 +123,7 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
       }
       logger.warn(`API 错误，${info.delayMs / 1000}秒后重试 (${info.attempt}/${info.maxRetries}): ${info.error}`);
     },
-  } : undefined;
+  };
 
   // 创建 Agent
   logger.info(`System prompt doc_language: ${docLanguage} => "${SYSTEM_PROMPTS[docLanguage]}"`);
@@ -129,6 +132,8 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
     apiKey,
     baseURL,
     providerId,
+    apiType,
+    fallbackModels,
     cwd: process.cwd(),
     tools: options.tools,
     systemPrompt: SYSTEM_PROMPTS[docLanguage],
@@ -144,6 +149,18 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
 
   for await (const event of agent.query(options.prompts)) {
     const msg = event as SDKMessage;
+
+    if (msg.type === 'model_fallback') {
+      logger.warn(`模型降级: ${msg.from} -> ${msg.to} (${msg.reason})`);
+      options.onEvent?.({
+        type: 'fallback',
+        fromModel: msg.from,
+        toModel: msg.to,
+        reason: msg.reason,
+        usage: totalUsage,
+      });
+      continue;
+    }
 
     // Partial 流式输出
     if (isPartialMessage(msg)) {

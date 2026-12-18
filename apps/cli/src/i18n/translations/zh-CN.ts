@@ -152,6 +152,7 @@ export const zhCN: TranslationKeys = {
     responding: '响应中',
     tool: '工具: {name}',
     retrying: '重试 {n}/{max} · {seconds}s',
+    fallback: '模型降级: {from} → {to}',
     completed: '完成',
     failed: '失败',
     navigate: '导航',

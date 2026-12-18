@@ -21,7 +21,7 @@ export default function ConfigApiKeyPage() {
   const [searchParams] = useSearchParams();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { setField } = useConfig();
+  const { setField, config } = useConfig();
   const { claimEsc, releaseEsc } = useEscHandler();
 
   // 从 URL 参数获取自定义模型名称（用于自定义 Provider 流程）
@@ -79,18 +79,23 @@ export default function ConfigApiKeyPage() {
     setError(null);
 
     // 设置配置字段（暂存，由首页 s 键统一保存）
-    setField('llm.provider', providerId || '');
+    const targetProvider = providerId || '';
+    setField('llm.provider', targetProvider);
     setField('llm.model', modelId || customModelName || '');
     setField('llm.api_key', apiKey);
     const finalBaseUrl = baseUrl.trim() || providerBaseUrl;
     if (finalBaseUrl) {
       setField('llm.base_url', finalBaseUrl);
     }
+    if (config.llm.provider !== targetProvider) {
+      setField('llm.fallback_models', []);
+      setField('llm.api_type', null);
+    }
 
     // 直接返回上一级（使用 -1 避免路由栈堆积）
     releaseEsc();
     navigate(-1);
-  }, [apiKey, baseUrl, providerBaseUrl, providerId, modelId, customModelName, setField, navigate, releaseEsc, t]);
+  }, [apiKey, baseUrl, providerBaseUrl, providerId, modelId, customModelName, setField, config, navigate, releaseEsc, t]);
 
   // API Key 提交处理
   const handleApiKeySubmit = useCallback(() => {

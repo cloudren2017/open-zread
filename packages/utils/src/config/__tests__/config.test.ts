@@ -22,3 +22,51 @@ describe('validateConfig scan section', () => {
     expect(validateConfig(baseConfig).scan).toBeUndefined();
   });
 });
+
+describe('validateConfig llm fallback/api_type section', () => {
+  test('keeps and normalizes fallback_models so TUI save does not drop them', () => {
+    const config = validateConfig({
+      ...baseConfig,
+      llm: {
+        ...baseConfig.llm,
+        model: 'primary-model',
+        fallback_models: [' backup-a ', 'backup-b', '', 42, 'backup-a', 'primary-model'],
+      },
+    });
+
+    expect(config.llm.fallback_models).toEqual(['backup-a', 'backup-b']);
+  });
+
+  test('omits fallback_models when none remain after normalization', () => {
+    const config = validateConfig({
+      ...baseConfig,
+      llm: {
+        ...baseConfig.llm,
+        model: 'primary-model',
+        fallback_models: [' primary-model ', '', 42],
+      },
+    });
+
+    expect(config.llm.fallback_models).toBeUndefined();
+  });
+
+  test('keeps valid api_type and drops invalid values', () => {
+    const valid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, api_type: 'openai-completions' },
+    });
+    expect(valid.llm.api_type).toBe('openai-completions');
+
+    const invalid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, api_type: 'grpc' },
+    });
+    expect(invalid.llm.api_type).toBeUndefined();
+  });
+
+  test('omits new llm fields when not configured', () => {
+    const config = validateConfig(baseConfig);
+    expect(config.llm.fallback_models).toBeUndefined();
+    expect(config.llm.api_type).toBeUndefined();
+  });
+});

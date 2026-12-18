@@ -57,6 +57,7 @@ export { QueryEngine } from './engine.js'
 
 export {
   createProvider,
+  resolveProviderApiType,
 } from './providers/index.js'
 export type {
   ApiType,
@@ -282,11 +283,18 @@ export {
   isPromptTooLongError,
   isAuthError,
   isRateLimitError,
+  isModelUnavailableError,
   formatApiError,
   getRetryDelay,
   DEFAULT_RETRY_CONFIG,
 } from './utils/retry.js'
 export type { RetryConfig } from './utils/retry.js'
+
+export {
+  buildModelChain,
+  shouldFallbackOnError,
+  stripModelSpecificBlocks,
+} from './utils/model-fallback.js'
 
 // --------------------------------------------------------------------------
 // File State Cache
@@ -382,6 +390,7 @@ export type {
   SDKToolResultMessage,
   SDKResultMessage,
   SDKPartialMessage,
+  SDKModelFallbackMessage,
 
   // Tool types
   ToolDefinition,

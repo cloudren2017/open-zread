@@ -123,6 +123,12 @@ const ArticlesSection = memo(function ArticlesSection({
       if (isRetrying) {
         // 重试状态：倒计时显示（由 CountdownRow 组件处理）
         statusText = ""; // 占位，实际由 CountdownRow 渲染
+      } else if (status === "loading" && phase === "fallback") {
+        // 模型降级状态
+        statusText = t("wikiGenerate.fallback", {
+          from: pageState?.fromModel ?? "",
+          to: pageState?.toModel ?? "",
+        });
       } else if (status === "loading" && phase === "tool" && currentTool) {
         // 工具调用
         const toolDisplay = currentTool.replace(/_/g, " ").replace(/^get /, "");

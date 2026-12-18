@@ -39,7 +39,10 @@ function catalogStateEquals(a: CatalogState, b: CatalogState): boolean {
     a.error === b.error &&
     a.retryCount === b.retryCount &&
     a.maxRetries === b.maxRetries &&
-    a.delayMs === b.delayMs
+    a.delayMs === b.delayMs &&
+    a.fromModel === b.fromModel &&
+    a.toModel === b.toModel &&
+    a.reason === b.reason
   );
 }
 
@@ -61,7 +64,10 @@ function pageStatusEquals(a: PageStatus, b: PageStatus): boolean {
     a.outputPath === b.outputPath &&
     a.retryCount === b.retryCount &&
     a.maxRetries === b.maxRetries &&
-    a.delayMs === b.delayMs
+    a.delayMs === b.delayMs &&
+    a.fromModel === b.fromModel &&
+    a.toModel === b.toModel &&
+    a.reason === b.reason
   );
 }
 
@@ -166,6 +172,18 @@ export function catalogEventToState(
       };
       break;
 
+    case 'fallback':
+      nextState = {
+        ...state,
+        status: 'loading',
+        phase: 'fallback',
+        fromModel: event.fromModel,
+        toModel: event.toModel,
+        reason: event.reason,
+        usage: event.usage,
+      };
+      break;
+
     default:
       return state;
   }
@@ -249,6 +267,18 @@ export function articleEventToState(
         maxRetries: event.maxRetries,
         delayMs: event.delayMs,
         error: event.error,
+        usage: event.usage,
+      };
+      break;
+
+    case 'fallback':
+      newPageStatus = {
+        ...currentStatus,
+        status: 'loading',
+        phase: 'fallback',
+        fromModel: event.fromModel,
+        toModel: event.toModel,
+        reason: event.reason,
         usage: event.usage,
       };
       break;

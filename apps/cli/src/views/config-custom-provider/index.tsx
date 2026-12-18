@@ -22,7 +22,7 @@ export default function ConfigCustomProviderPage() {
   const { providerId } = useParams<{ providerId: string }>();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { setField } = useConfig();
+  const { setField, config } = useConfig();
 
   // 预填充值：当前 provider 匹配时才预填充
   const prefilledValues = usePrefilledConfig({ providerId });
@@ -155,18 +155,23 @@ export default function ConfigCustomProviderPage() {
     }
 
     // 设置配置字段（暂存，由首页 s 键统一保存）
-    setField('llm.provider', providerId || 'custom');
+    const targetProvider = providerId || 'custom';
+    setField('llm.provider', targetProvider);
     setField('llm.model', modelName.trim());
     setField('llm.api_key', apiKey.trim());
     const finalBaseUrl = baseUrl.trim() || providerBaseUrl;
     if (finalBaseUrl) {
       setField('llm.base_url', finalBaseUrl);
     }
+    if (config.llm.provider !== targetProvider) {
+      setField('llm.fallback_models', []);
+      setField('llm.api_type', null);
+    }
 
     // 直接返回上一级（使用 -1 避免路由栈堆积）
     releaseEsc();
     navigate(-1);
-  }, [apiKey, modelName, baseUrl, providerBaseUrl, errors, t, providerId, setField, navigate, releaseEsc]);
+  }, [apiKey, modelName, baseUrl, providerBaseUrl, errors, t, providerId, setField, config, navigate, releaseEsc]);
 
   // 键盘处理（只处理 esc）
   useInput((_input, key) => {

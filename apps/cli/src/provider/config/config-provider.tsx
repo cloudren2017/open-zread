@@ -7,7 +7,7 @@ import { loadConfig, saveConfig, isFirstTimeConfig, DEFAULT_CONFIG } from '@open
 export interface ConfigContextValue {
   config: AppConfig;
   originalConfig: AppConfig;
-  setField: (key: string, value: string | number) => void;
+  setField: (key: string, value: string | number | string[] | null) => void;
   save: () => Promise<boolean>;
   hasChanges: boolean;
   isLoading: boolean;
@@ -45,7 +45,7 @@ export function ConfigProvider({ children }: ConfigProviderProps) {
   }, []);
 
   // 修改单项（使用 immer 的 draft 模式）
-  const setField = useCallback((key: string, value: string | number) => {
+  const setField = useCallback((key: string, value: string | number | string[] | null) => {
     updateConfig((draft) => {
       if (!draft) return;
 

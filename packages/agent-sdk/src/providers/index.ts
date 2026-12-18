@@ -32,6 +32,29 @@ const PROVIDER_ID_TO_API_TYPE: Record<string, ApiType> = {
 }
 
 /**
+ * Resolve the API protocol for a provider ID.
+ *
+ * Known provider IDs map directly to an API type. Unknown custom providers
+ * fall back to the URL format: `/anthropic` endpoints use the Anthropic
+ * Messages API, any other non-empty base URL defaults to OpenAI-compatible.
+ */
+export function resolveProviderApiType(providerId: string, baseURL?: string): ApiType | undefined {
+  const mapped = PROVIDER_ID_TO_API_TYPE[providerId]
+  if (mapped) {
+    return mapped
+  }
+
+  const trimmedBaseUrl = baseURL?.trim() || ''
+  if (!trimmedBaseUrl) {
+    return undefined
+  }
+
+  return trimmedBaseUrl.toLowerCase().includes('/anthropic')
+    ? 'anthropic-messages'
+    : 'openai-completions'
+}
+
+/**
  * Create an LLM provider based on provider ID or API type.
  *
  * @param providerIdOrApiType - Provider ID ('anthropic', 'openai') or ApiType ('anthropic-messages', 'openai-completions')
@@ -39,12 +62,13 @@ const PROVIDER_ID_TO_API_TYPE: Record<string, ApiType> = {
  */
 export function createProvider(
   providerIdOrApiType: string,
-  opts: { apiKey?: string; baseURL?: string },
+  opts: { apiKey?: string; baseURL?: string } = {},
 ): LLMProvider {
-  // Map provider ID to ApiType
-  const apiType = PROVIDER_ID_TO_API_TYPE[providerIdOrApiType]
+  const apiType = resolveProviderApiType(providerIdOrApiType, opts.baseURL)
   if (!apiType) {
-    throw new Error(`Unsupported provider: ${providerIdOrApiType}. Supported: anthropic, openai, openai-compatible, deepseek, zhipu, qwen, moonshot`)
+    throw new Error(
+      `Unsupported provider: ${providerIdOrApiType}. Set api_type (anthropic-messages | openai-completions) or provide a base_url. Supported: anthropic, openai, openai-compatible, deepseek, zhipu, qwen, moonshot, custom`,
+    )
   }
 
   switch (apiType) {

@@ -17,10 +17,10 @@ import type { TokenUsage } from '@open-zread/orchestrator';
 export type Status = 'waiting' | 'loading' | 'completed' | 'failed';
 
 /** 目录生成阶段 */
-export type CatalogPhase = 'scanning' | 'requesting' | 'responding' | 'tool' | 'retry';
+export type CatalogPhase = 'scanning' | 'requesting' | 'responding' | 'tool' | 'retry' | 'fallback';
 
 /** 文章生成阶段 */
-export type ArticlePhase = 'requesting' | 'responding' | 'tool' | 'retry';
+export type ArticlePhase = 'requesting' | 'responding' | 'tool' | 'retry' | 'fallback';
 
 /** 文章事件类型 */
 export type ArticleEventType =
@@ -29,6 +29,7 @@ export type ArticleEventType =
   | 'responding'
   | 'tool_start'
   | 'tool_result'
+  | 'fallback'
   | 'page_complete'
   | 'page_error';
 
@@ -57,6 +58,12 @@ export interface CatalogState {
   maxRetries?: number;
   /** 重试延迟毫秒（retry 阶段） */
   delayMs?: number;
+  /** 降级来源模型（fallback 阶段） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 阶段） */
+  toModel?: string;
+  /** 降级原因（fallback 阶段） */
+  reason?: string;
 }
 
 // ==================== 文章状态 ====================
@@ -81,6 +88,12 @@ export interface PageStatus {
   maxRetries?: number;
   /** 重试延迟毫秒（retry 阶段） */
   delayMs?: number;
+  /** 降级来源模型（fallback 阶段） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 阶段） */
+  toModel?: string;
+  /** 降级原因（fallback 阶段） */
+  reason?: string;
 }
 
 /** 文章集合状态 */
@@ -121,7 +134,8 @@ export type CatalogEventType =
   | 'tool_result'
   | 'complete'
   | 'error'
-  | 'retry';
+  | 'retry'
+  | 'fallback';
 
 /** 目录事件 payload */
 export interface CatalogEventPayload {
@@ -138,6 +152,12 @@ export interface CatalogEventPayload {
   maxRetries?: number;
   /** 重试延迟毫秒（retry 时） */
   delayMs?: number;
+  /** 降级来源模型（fallback 时） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 时） */
+  toModel?: string;
+  /** 降级原因（fallback 时） */
+  reason?: string;
 }
 
 // ==================== 兼容旧类型（过渡期保留） ====================

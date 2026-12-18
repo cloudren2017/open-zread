@@ -152,6 +152,7 @@ export const enUS: TranslationKeys = {
     responding: 'Responding',
     tool: 'Tool: {name}',
     retrying: 'Retry {n}/{max} · {seconds}s',
+    fallback: 'Model fallback: {from} → {to}',
     completed: 'Completed',
     failed: 'Failed',
     navigate: 'Navigate',

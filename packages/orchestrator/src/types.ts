@@ -56,7 +56,7 @@ export interface BlueprintOptions {
  * 完整流程：scanning → parsing → generating (Agent)
  */
 export interface CatalogEvent {
-  type: 'scanning' | 'parsing' | 'requesting' | 'responding' | 'tool_start' | 'tool_result' | 'complete' | 'error' | 'retry';
+  type: 'scanning' | 'parsing' | 'requesting' | 'responding' | 'tool_start' | 'tool_result' | 'complete' | 'error' | 'retry' | 'fallback';
   /** scanning/parsing 阶段的进度信息 */
   progress?: {
     current: number;
@@ -78,4 +78,10 @@ export interface CatalogEvent {
   maxRetries?: number;
   /** 重试延迟毫秒（retry 时） */
   delayMs?: number;
+  /** 降级来源模型（fallback 时） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 时） */
+  toModel?: string;
+  /** 降级原因（fallback 时） */
+  reason?: string;
 }

@@ -9,8 +9,17 @@
 interface ErrorWithStatus {
   status?: number
   code?: string
-  error?: { type?: string }
+  error?: { type?: string; code?: string }
   message?: string
+}
+
+function extractErrorDetail(errorObj: unknown): { type?: string; code?: string } | undefined {
+  if (typeof errorObj !== 'object' || errorObj === null) return undefined
+  const obj = errorObj as Record<string, unknown>
+  const type = typeof obj.type === 'string' ? obj.type : undefined
+  const code = typeof obj.code === 'string' ? obj.code : undefined
+  if (!type && !code) return undefined
+  return { type, code }
 }
 
 /**
@@ -18,23 +27,20 @@ interface ErrorWithStatus {
  */
 function getErrorInfo(err: unknown): ErrorWithStatus {
   if (err instanceof Error) {
+    const detailed = err as Error & { status?: number; code?: string; error?: unknown }
     return {
-      status: (err as Error & { status?: number }).status,
-      code: (err as Error & { code?: string }).code,
+      status: detailed.status,
+      code: detailed.code,
+      error: extractErrorDetail(detailed.error),
       message: err.message,
     }
   }
   if (typeof err === 'object' && err !== null) {
     const obj = err as Record<string, unknown>
-    const errorObj = typeof obj.error === 'object' && obj.error !== null
-      ? obj.error as Record<string, unknown>
-      : undefined
     return {
       status: typeof obj.status === 'number' ? obj.status : undefined,
       code: typeof obj.code === 'string' ? obj.code : undefined,
-      error: errorObj
-        ? { type: typeof errorObj.type === 'string' ? errorObj.type as string : undefined }
-        : undefined,
+      error: extractErrorDetail(obj.error),
       message: typeof obj.message === 'string' ? obj.message : undefined,
     }
   }
@@ -60,7 +66,7 @@ export const DEFAULT_RETRY_CONFIG: RetryConfig = {
   maxRetries: 3,
   baseDelayMs: 2000,
   maxDelayMs: 30000,
-  retryableStatusCodes: [401, 403, 429, 500, 502, 503, 529],
+  retryableStatusCodes: [429, 500, 502, 503, 529],
 }
 
 /**
@@ -169,6 +175,21 @@ export function isAuthError(err: unknown): boolean {
 export function isRateLimitError(err: unknown): boolean {
   const info = getErrorInfo(err)
   return info.status === 429
+}
+
+/**
+ * Check if an error indicates the requested model is unavailable.
+ */
+export function isModelUnavailableError(err: unknown): boolean {
+  const info = getErrorInfo(err)
+  if (info.status === 404) return true
+  if (info.code === 'model_not_found') return true
+  if (info.error?.code === 'model_not_found' || info.error?.type === 'model_not_found') {
+    return true
+  }
+
+  const message = info.message || ''
+  return /model_not_found|model.*(?:not found|does not exist|not available|unavailable|not supported|no such model)/i.test(message)
 }
 
 /**

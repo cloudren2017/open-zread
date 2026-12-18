@@ -151,6 +151,17 @@ export async function generateWikiContent(options?: GenerateWikiOptions): Promis
                   error: catalogEvent.error,
                 });
                 return;
+              case 'fallback':
+                // 模型降级事件：传递给 UI 显示降级状态
+                options?.onEvent?.({
+                  type: 'fallback',
+                  slug: page.slug,
+                  usage: catalogEvent.usage,
+                  fromModel: catalogEvent.fromModel,
+                  toModel: catalogEvent.toModel,
+                  reason: catalogEvent.reason,
+                });
+                return;
               case 'error':
                 // 错误事件：createAgent 会 throw 异常，由 catch 块处理
                 return;

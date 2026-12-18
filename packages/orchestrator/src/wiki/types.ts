@@ -79,6 +79,7 @@ export type ArticleEventType =
   | 'tool_start' // 工具调用开始
   | 'tool_result' // 工具调用结果
   | 'retry' // API 重试中
+  | 'fallback' // 模型降级
   | 'page_complete' // 页面完成
   | 'page_error'; // 页面失败
 
@@ -105,6 +106,12 @@ export interface ArticleEventPayload {
   maxRetries?: number;
   /** 重试延迟（retry 时） */
   delayMs?: number;
+  /** 降级来源模型（fallback 时） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 时） */
+  toModel?: string;
+  /** 降级原因（fallback 时） */
+  reason?: string;
 }
 
 // ==================== 生成选项 ====================

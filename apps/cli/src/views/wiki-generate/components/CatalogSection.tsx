@@ -30,11 +30,17 @@ interface CatalogSectionProps {
 export default function CatalogSection({ state }: CatalogSectionProps) {
   const { t } = useI18n();
 
-  const { status, phase, currentTool, usage, durationMs, error, retryCount, maxRetries, delayMs } = state;
+  const { status, phase, currentTool, usage, durationMs, error, retryCount, maxRetries, delayMs, fromModel, toModel } = state;
 
   // 构建状态文字
   let statusText: string;
-  if (status === "loading" && phase === "retry") {
+  if (status === "loading" && phase === "fallback") {
+    // 模型降级状态：显示降级前后的模型
+    statusText = t("wikiGenerate.fallback", {
+      from: fromModel ?? "",
+      to: toModel ?? "",
+    });
+  } else if (status === "loading" && phase === "retry") {
     // 重试状态：显示次数和延迟
     const seconds = Math.ceil((delayMs || 10000) / 1000);
     statusText = t("wikiGenerate.retrying", { n: retryCount ?? 1, max: maxRetries ?? 3, seconds });

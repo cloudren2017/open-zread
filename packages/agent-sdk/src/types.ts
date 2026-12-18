@@ -89,6 +89,7 @@ export type SDKMessage =
   | SDKToolResultMessage
   | SDKResultMessage
   | SDKPartialMessage
+  | SDKModelFallbackMessage
   | SDKSystemMessage
   | SDKCompactBoundaryMessage
   | SDKStatusMessage
@@ -146,6 +147,14 @@ export interface SDKPartialMessage {
     name?: string
     input?: string
   }
+}
+
+/** Emitted when the API call falls back to another model. */
+export interface SDKModelFallbackMessage {
+  type: 'model_fallback'
+  from: string
+  to: string
+  reason: string
 }
 
 /** Emitted once at session start with initialization info. */
@@ -406,9 +415,8 @@ export interface AgentOptions {
    */
   providerId?: string
   /**
-   * API type: 'anthropic-messages' or 'openai-completions'.
-   * Falls back to CODEANY_API_TYPE env var. Default: 'anthropic-messages'.
-   * @deprecated Use providerId instead
+   * Explicit API protocol: 'anthropic-messages' or 'openai-completions'.
+   * Takes priority over providerId and baseURL inference.
    */
   apiType?: import('./providers/types.js').ApiType
   /** API key. Falls back to CODEANY_API_KEY env var. */
@@ -459,8 +467,8 @@ export interface AgentOptions {
   maxTokens?: number
   /** Effort level for reasoning */
   effort?: 'low' | 'medium' | 'high' | 'max'
-  /** Fallback model if primary is unavailable */
-  fallbackModel?: string
+  /** Fallback models tried in order if the primary model is unavailable */
+  fallbackModels?: string[]
   /** Continue the most recent session in cwd */
   continue?: boolean
   /** Resume a specific session by ID */
@@ -529,6 +537,8 @@ export interface QueryResult {
 export interface QueryEngineConfig {
   cwd: string
   model: string
+  /** Fallback models tried in order if the primary model is unavailable */
+  fallbackModels?: string[]
   /** LLM provider instance (created from apiType) */
   provider: import('./providers/types.js').LLMProvider
   tools: ToolDefinition[]

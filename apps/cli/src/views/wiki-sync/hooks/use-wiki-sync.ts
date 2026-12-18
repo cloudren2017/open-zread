@@ -44,6 +44,9 @@ export function useWikiSync(): UseWikiSyncReturn {
         retryCount: rawEvent.retryCount,
         maxRetries: rawEvent.maxRetries,
         delayMs: rawEvent.delayMs,
+        fromModel: rawEvent.fromModel,
+        toModel: rawEvent.toModel,
+        reason: rawEvent.reason,
       };
       updateState((draft) => {
         const newState = syncCatalogEventToState(

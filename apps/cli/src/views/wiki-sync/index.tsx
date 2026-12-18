@@ -94,7 +94,11 @@ function CatalogRow({ catalog, t }: CatalogRowProps) {
 
   let statusText: string;
   if (status === 'loading') {
-    statusText = phase === 'detecting' ? '扫描变更'
+    statusText = phase === 'fallback' ? t('wikiGenerate.fallback', {
+                    from: catalog.fromModel ?? '',
+                    to: catalog.toModel ?? '',
+                  })
+               : phase === 'detecting' ? '扫描变更'
                : phase === 'planning'  ? '规划目录'
                : t('wikiGenerate.requesting');
   } else if (status === 'failed' && error) {
@@ -196,7 +200,12 @@ function ArticlesList({ pages, statusMap, completedCount, totalCount, onHighligh
       const syncType = pg?.syncType ?? (page.status === 'unchanged' ? undefined : page.status);
 
       let statusText: string;
-      if (status === 'loading' && pg?.phase === 'retry') {
+      if (status === 'loading' && pg?.phase === 'fallback') {
+        statusText = t('wikiGenerate.fallback', {
+          from: pg.fromModel ?? '',
+          to: pg.toModel ?? '',
+        });
+      } else if (status === 'loading' && pg?.phase === 'retry') {
         statusText = t('wikiGenerate.retrying', {
           n: pg.retryCount ?? 1,
           max: pg.maxRetries ?? 3,

@@ -43,8 +43,14 @@ import {
 import {
   withRetry,
   isPromptTooLongError,
+  formatApiError,
   DEFAULT_RETRY_CONFIG,
 } from './utils/retry.js'
+import {
+  buildModelChain,
+  shouldFallbackOnError,
+  stripModelSpecificBlocks,
+} from './utils/model-fallback.js'
 import { getSystemContext, getUserContext } from './utils/context.js'
 import { normalizeMessagesForAPI } from './utils/messages.js'
 import type { HookRegistry, HookInput, HookOutput } from './hooks.js'
@@ -153,6 +159,9 @@ export class QueryEngine {
   private sessionId: string
   private apiTimeMs = 0
   private hookRegistry?: HookRegistry
+  private activeModel: string
+  private modelChain: string[]
+  private modelSwitched = false
 
   constructor(config: QueryEngineConfig) {
     this.config = config
@@ -160,6 +169,8 @@ export class QueryEngine {
     this.compactState = createAutoCompactState()
     this.sessionId = config.sessionId || crypto.randomUUID()
     this.hookRegistry = config.hookRegistry
+    this.activeModel = config.model
+    this.modelChain = buildModelChain(config.model, config.fallbackModels)
   }
 
   /**
@@ -226,7 +237,7 @@ export class QueryEngine {
       subtype: 'init',
       session_id: this.sessionId,
       tools: this.config.tools.map(t => t.name),
-      model: this.config.model,
+      model: this.activeModel,
       cwd: this.config.cwd,
       mcp_servers: [],
       permission_mode: 'bypassPermissions',
@@ -238,7 +249,7 @@ export class QueryEngine {
     let maxOutputRecoveryAttempts = 0
     const MAX_OUTPUT_RECOVERY = 3
 
-    while (turnsRemaining > 0) {
+    agentLoop: while (turnsRemaining > 0) {
       if (this.config.abortSignal?.aborted) break
 
       // Check budget
@@ -248,12 +259,12 @@ export class QueryEngine {
       }
 
       // Auto-compact if context is too large
-      if (shouldAutoCompact(this.messages, this.config.model, this.compactState)) {
+      if (shouldAutoCompact(this.messages, this.activeModel, this.compactState)) {
         await this.executeHooks('PreCompact')
         try {
           const result = await compactConversation(
             this.provider,
-            this.config.model,
+            this.activeModel,
             this.messages,
             this.compactState,
           )
@@ -273,58 +284,95 @@ export class QueryEngine {
       this.turnCount++
       turnsRemaining--
 
-      // Make API call with retry via provider
-      let response: CreateMessageResponse
+      // Make API call with retry, falling back through the model chain
+      let response: CreateMessageResponse | undefined
+      let lastApiError: unknown
       const apiStart = performance.now()
-      try {
-        response = await withRetry(
-          async () => {
-            return this.provider.createMessage({
-              model: this.config.model,
-              maxTokens: this.config.maxTokens,
-              system: systemPrompt,
-              messages: apiMessages,
-              tools: tools.length > 0 ? tools : undefined,
-              thinking:
-                this.config.thinking?.type === 'enabled' &&
-                this.config.thinking.budgetTokens
-                  ? {
-                      type: 'enabled',
-                      budget_tokens: this.config.thinking.budgetTokens,
-                    }
-                  : undefined,
-            })
-          },
-          this.config.retryConfig ?? DEFAULT_RETRY_CONFIG,
-          this.config.abortSignal,
-        )
-      } catch (err: unknown) {
-        // Handle prompt-too-long by compacting
-        if (isPromptTooLongError(err) && !this.compactState.compacted) {
-          try {
-            const result = await compactConversation(
-              this.provider,
-              this.config.model,
-              this.messages as NormalizedMessageParam[],
-              this.compactState,
-            )
-            this.messages = result.compactedMessages as NormalizedMessageParam[]
-            this.compactState = result.state
-            turnsRemaining++ // Retry this turn
-            this.turnCount--
-            continue
-          } catch {
-            // Can't compact, give up
-          }
-        }
+      const startIndex = Math.max(0, this.modelChain.indexOf(this.activeModel))
+      const attemptedModels: string[] = []
 
+      for (let modelIndex = startIndex; modelIndex < this.modelChain.length; modelIndex++) {
+        const model = this.modelChain[modelIndex]
+        attemptedModels.push(model)
+        try {
+          response = await withRetry(
+            async () => {
+              const requestMessages = this.modelSwitched
+                ? stripModelSpecificBlocks(apiMessages)
+                : apiMessages
+              return this.provider.createMessage({
+                model,
+                maxTokens: this.config.maxTokens,
+                system: systemPrompt,
+                messages: requestMessages,
+                tools: tools.length > 0 ? tools : undefined,
+                thinking:
+                  this.config.thinking?.type === 'enabled' &&
+                  this.config.thinking.budgetTokens
+                    ? {
+                        type: 'enabled',
+                        budget_tokens: this.config.thinking.budgetTokens,
+                      }
+                    : undefined,
+              })
+            },
+            this.config.retryConfig ?? DEFAULT_RETRY_CONFIG,
+            this.config.abortSignal,
+          )
+          this.activeModel = model
+          break
+        } catch (err: unknown) {
+          lastApiError = err
+
+          // Handle prompt-too-long by compacting (never triggers model fallback)
+          if (isPromptTooLongError(err) && !this.compactState.compacted) {
+            try {
+              const result = await compactConversation(
+                this.provider,
+                this.activeModel,
+                this.messages as NormalizedMessageParam[],
+                this.compactState,
+              )
+              this.messages = result.compactedMessages as NormalizedMessageParam[]
+              this.compactState = result.state
+              turnsRemaining++ // Retry this turn
+              this.turnCount--
+              continue agentLoop
+            } catch {
+              // Can't compact, give up
+            }
+          }
+
+          const nextModel = this.modelChain[modelIndex + 1]
+          if (nextModel && shouldFallbackOnError(err)) {
+            yield {
+              type: 'model_fallback',
+              from: model,
+              to: nextModel,
+              reason: formatApiError(err),
+            }
+            this.activeModel = nextModel
+            this.modelSwitched = true
+            continue
+          }
+
+          break
+        }
+      }
+
+      if (!response) {
+        const message = lastApiError instanceof Error ? lastApiError.message : String(lastApiError)
         yield {
           type: 'result',
           subtype: 'error',
           usage: this.totalUsage,
           num_turns: this.turnCount,
           cost: this.totalCost,
-          errors: [err instanceof Error ? err.message : String(err)],
+          errors: [
+            attemptedModels.length > 1
+              ? `All models failed (${attemptedModels.join(' -> ')}): ${message}`
+              : message,
+          ],
         }
         return
       }
@@ -346,7 +394,7 @@ export class QueryEngine {
             (this.totalUsage.cache_read_input_tokens || 0) +
             response.usage.cache_read_input_tokens
         }
-        this.totalCost += estimateCost(this.config.model, response.usage)
+        this.totalCost += estimateCost(this.activeModel, response.usage)
       }
 
       // Add assistant message to conversation
@@ -449,7 +497,7 @@ export class QueryEngine {
       total_cost_usd: this.totalCost,
       duration_api_ms: Math.round(this.apiTimeMs),
       usage: this.totalUsage,
-      model_usage: { [this.config.model]: { input_tokens: this.totalUsage.input_tokens, output_tokens: this.totalUsage.output_tokens } },
+      model_usage: { [this.activeModel]: { input_tokens: this.totalUsage.input_tokens, output_tokens: this.totalUsage.output_tokens } },
       cost: this.totalCost,
     }
   }
@@ -467,7 +515,7 @@ export class QueryEngine {
       cwd: this.config.cwd,
       abortSignal: this.config.abortSignal,
       provider: this.provider,
-      model: this.config.model,
+      model: this.activeModel,
       apiType: this.provider.apiType,
     }
 

@@ -145,6 +145,7 @@ export interface TranslationKeys {
     responding: string;
     tool: string;
     retrying: string;
+    fallback: string;
     completed: string;
     failed: string;
     navigate: string;

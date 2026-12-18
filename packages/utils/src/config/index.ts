@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { parse, stringify } from 'yaml';
-import type { AppConfig, ScanConfig } from '@open-zread/types';
+import type { AppConfig, LLMApiType, LLMConfig, ScanConfig } from '@open-zread/types';
 import { ensureDir } from '../file-io';
 
 const CONFIG_PATH = join(homedir(), '.zread', 'config.yaml');
@@ -92,24 +92,62 @@ export function validateConfig(raw: unknown): AppConfig {
     base_url: null,
   };
 
+  const llmModel = llm.model as string | null;
+  const llmConfig: LLMConfig = {
+    provider: llm.provider as string | null,
+    model: llmModel,
+    api_key: llm.api_key as string | null,
+    base_url: llm.base_url as string | null,
+  };
+
+  const fallbackModels = validateFallbackModels(llm.fallback_models, llmModel);
+  if (fallbackModels) {
+    llmConfig.fallback_models = fallbackModels;
+  }
+
+  const apiType = validateApiType(llm.api_type);
+  if (apiType) {
+    llmConfig.api_type = apiType;
+  }
+
   // scan 字段验证（可选）
   const scan = validateScanConfig(config.scan);
 
   return {
     language: config.language as string,
     doc_language: config.doc_language as string,
-    llm: {
-      provider: llm.provider as string | null,
-      model: llm.model as string | null,
-      api_key: llm.api_key as string | null,
-      base_url: llm.base_url as string | null,
-    },
+    llm: llmConfig,
     concurrency: {
       max_concurrent: concurrency.max_concurrent as number,
       max_retries: concurrency.max_retries as number,
     },
     ...(scan ? { scan } : {}),
   };
+}
+
+function validateFallbackModels(raw: unknown, primaryModel: string | null): string[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+
+  const seen = new Set<string>();
+  const models: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const model = item.trim();
+    if (!model || model === primaryModel || seen.has(model)) continue;
+    seen.add(model);
+    models.push(model);
+  }
+
+  return models.length > 0 ? models : undefined;
+}
+
+function validateApiType(raw: unknown): LLMApiType | undefined {
+  if (raw === 'anthropic-messages' || raw === 'openai-completions') {
+    return raw;
+  }
+  return undefined;
 }
 
 function validateScanConfig(raw: unknown): ScanConfig | undefined {

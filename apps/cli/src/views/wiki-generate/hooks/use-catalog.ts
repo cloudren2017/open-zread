@@ -84,6 +84,9 @@ export function useCatalogGenerate({
         retryCount: rawEvent.retryCount,
         maxRetries: rawEvent.maxRetries,
         delayMs: rawEvent.delayMs,
+        fromModel: rawEvent.fromModel,
+        toModel: rawEvent.toModel,
+        reason: rawEvent.reason,
       };
 
       // 使用 mapper 纯函数更新状态

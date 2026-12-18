@@ -21,7 +21,8 @@ export type SyncCatalogEventType =
   | 'tool_result'
   | 'complete'
   | 'error'
-  | 'retry';
+  | 'retry'
+  | 'fallback';
 
 export interface SyncCatalogEventPayload {
   type: SyncCatalogEventType;
@@ -32,6 +33,9 @@ export interface SyncCatalogEventPayload {
   retryCount?: number;
   maxRetries?: number;
   delayMs?: number;
+  fromModel?: string;
+  toModel?: string;
+  reason?: string;
 }
 
 export function syncCatalogEventToState(
@@ -56,6 +60,16 @@ export function syncCatalogEventToState(
       return { status: 'failed', error: event.error, usage: event.usage, durationMs: event.durationMs ?? 0 };
     case 'retry':
       return { ...state, status: 'loading', phase: 'planning', usage: event.usage };
+    case 'fallback':
+      return {
+        ...state,
+        status: 'loading',
+        phase: 'fallback',
+        usage: event.usage,
+        fromModel: event.fromModel,
+        toModel: event.toModel,
+        reason: event.reason,
+      };
     default:
       return state;
   }
@@ -89,6 +103,17 @@ export function syncArticleEventToState(
       break;
     case 'retry':
       newPageStatus = { ...currentStatus, status: 'loading', phase: 'retry', retryCount: event.retryCount, maxRetries: event.maxRetries, delayMs: event.delayMs, error: event.error, usage: event.usage };
+      break;
+    case 'fallback':
+      newPageStatus = {
+        ...currentStatus,
+        status: 'loading',
+        phase: 'fallback',
+        fromModel: event.fromModel,
+        toModel: event.toModel,
+        reason: event.reason,
+        usage: event.usage,
+      };
       break;
     case 'page_complete':
       newPageStatus = { status: 'completed', syncType: currentStatus.syncType, usage: event.usage, durationMs: event.durationMs ?? 0, outputPath: event.outputPath };

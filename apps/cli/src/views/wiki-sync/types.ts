@@ -13,7 +13,7 @@ export type { WikiPage } from '@open-zread/types';
 export type { TokenUsage } from '@open-zread/orchestrator';
 
 /** 同步阶段 */
-export type SyncPhase = 'detecting' | 'planning' | 'executing';
+export type SyncPhase = 'detecting' | 'planning' | 'executing' | 'fallback';
 
 /** 目录（扫描+规划）状态 */
 export interface SyncCatalogState {
@@ -27,6 +27,12 @@ export interface SyncCatalogState {
   error?: string;
   /** 耗时（毫秒） */
   durationMs?: number;
+  /** 降级来源模型（fallback 阶段） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 阶段） */
+  toModel?: string;
+  /** 降级原因（fallback 阶段） */
+  reason?: string;
 }
 
 /** 单篇同步页面状态（扩展 wiki-generate PageStatus） */
@@ -38,11 +44,17 @@ export interface SyncPageState {
   error?: string;
   durationMs?: number;
   outputPath?: string;
-  phase?: 'requesting' | 'responding' | 'tool' | 'retry';
+  phase?: 'requesting' | 'responding' | 'tool' | 'retry' | 'fallback';
   currentTool?: string;
   retryCount?: number;
   maxRetries?: number;
   delayMs?: number;
+  /** 降级来源模型（fallback 阶段） */
+  fromModel?: string;
+  /** 降级目标模型（fallback 阶段） */
+  toModel?: string;
+  /** 降级原因（fallback 阶段） */
+  reason?: string;
 }
 
 /** 文章集合状态 */
