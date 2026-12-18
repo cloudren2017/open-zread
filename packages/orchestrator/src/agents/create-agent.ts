@@ -10,7 +10,8 @@
  */
 
 import { createAgent as CreateAgentSdk, type SDKMessage, type TokenUsage, type ToolDefinition, type RetryConfig } from '@open-zread/agent-sdk';
-import { loadConfig, logger } from '@open-zread/utils';
+import { loadConfig, logger, resolveLlmForStage } from '@open-zread/utils';
+import type { LLMStageName } from '@open-zread/types';
 import type { CatalogEvent } from '../types.js';
 import { isAssistantMessage, isPartialMessage, isResultMessage, isToolResultMessage, SYSTEM_PROMPTS } from './uitls.js';
 
@@ -22,8 +23,12 @@ export interface CreateBlueprintAgentOptions {
   tools: ToolDefinition[];
   /** 执行提示词 */
   prompts: string;
-  /** 最大轮次 */
+  /** 最大轮次（优先级最高，覆盖 stages.<stage>.max_turns） */
   maxTurns?: number;
+  /** 阶段名：按 llm.stages.catalog / llm.stages.content 覆盖模型与思考配置 */
+  stage?: LLMStageName;
+  /** 该阶段未配置 max_turns 时的默认轮次 */
+  defaultMaxTurns?: number;
   /** 进度回调（可选） */
   onEvent?: (event: CatalogEvent) => void;
 }
@@ -55,24 +60,28 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
   const docLanguage = config.doc_language as 'zh' | 'en';
   const maxRetries = config.concurrency.max_retries;
 
-  // 提取 LLM 配置（null → undefined，SDK 不接受 null）
-  const model = config.llm.model ?? undefined;
-  const apiKey = config.llm.api_key ?? undefined;
-  const baseURL = config.llm.base_url ?? undefined;
-  const providerId = config.llm.provider ?? undefined;
-  const apiType = config.llm.api_type ?? undefined;
-  const fallbackModels = config.llm.fallback_models;
-  const contextWindow = config.llm.context_window ?? undefined;
-  const maxTokens = config.llm.max_output_tokens ?? undefined;
-  const effort = config.llm.effort ?? undefined;
-  const enableThinking = config.llm.enable_thinking ?? undefined;
+  // 提取 LLM 配置（null → undefined，SDK 不接受 null）；阶段配置覆盖顶层配置
+  const stage = options.stage;
+  const resolved = resolveLlmForStage(config, stage);
+  const model = resolved.model;
+  const apiKey = resolved.apiKey;
+  const baseURL = resolved.baseURL;
+  const providerId = resolved.provider;
+  const apiType = resolved.apiType;
+  const fallbackModels = resolved.fallbackModels;
+  const contextWindow = resolved.contextWindow;
+  const maxTokens = resolved.maxTokens;
+  const effort = resolved.effort;
+  const enableThinking = resolved.enableThinking;
+  const maxTurns = options.maxTurns ?? resolved.maxTurns ?? options.defaultMaxTurns ?? 30;
 
   // 验证必需配置
   if (!model || !apiKey || !baseURL) {
     throw new Error('LLM configuration incomplete. Please run `open-zread config` to configure.');
   }
 
-  logger.info(`模型: ${model}, baseURL: ${baseURL}`);
+  const stageLabel = stage ? `[${stage}] ` : '';
+  logger.info(`${stageLabel}模型: ${model}, baseURL: ${baseURL}, effort: ${effort ?? 'default'}, maxTurns: ${maxTurns}`);
 
   // Token 累积统计
   let totalUsage: TokenUsage = { input_tokens: 0, output_tokens: 0 };
@@ -145,7 +154,7 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
     cwd: process.cwd(),
     tools: options.tools,
     systemPrompt: SYSTEM_PROMPTS[docLanguage],
-    maxTurns: options?.maxTurns ?? 30,
+    maxTurns,
     permissionMode: 'bypassPermissions',
     hooks,
     includePartialMessages: true,

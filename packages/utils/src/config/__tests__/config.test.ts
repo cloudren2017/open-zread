@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { validateConfig } from '../index.js';
+import { resolveLlmForStage, validateConfig } from '../index.js';
 
 const baseConfig = {
   language: 'en',
@@ -159,5 +159,104 @@ describe('validateConfig llm token limits and effort section', () => {
       ...baseConfig,
       llm: { ...baseConfig.llm, enable_thinking: 'true' },
     }).llm.enable_thinking).toBeUndefined();
+  });
+});
+
+describe('validateConfig llm stages section', () => {
+  test('parses catalog/content stage overrides', () => {
+    const config = validateConfig({
+      ...baseConfig,
+      llm: {
+        ...baseConfig.llm,
+        model: 'base-model',
+        effort: 'max',
+        stages: {
+          catalog: { effort: 'HIGH', enable_thinking: true, max_turns: 18, model: ' pro-model ' },
+          content: { effort: 'medium', enable_thinking: true, max_turns: 60, max_output_tokens: 8000 },
+        },
+      },
+    });
+
+    expect(config.llm.stages).toEqual({
+      catalog: { model: 'pro-model', effort: 'high', enable_thinking: true, max_turns: 18 },
+      content: { effort: 'medium', enable_thinking: true, max_turns: 60, max_output_tokens: 8000 },
+    });
+  });
+
+  test('drops unknown stages and invalid stage fields', () => {
+    const config = validateConfig({
+      ...baseConfig,
+      llm: {
+        ...baseConfig.llm,
+        stages: {
+          catalog: { effort: 'ultra', max_turns: -3, enable_thinking: 'yes', model: '   ' },
+          other: { effort: 'high' },
+        },
+      },
+    });
+
+    expect(config.llm.stages).toBeUndefined();
+  });
+
+  test('caps max_turns and omits empty stage objects', () => {
+    const capped = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, stages: { content: { max_turns: 9999 } } },
+    });
+    expect(capped.llm.stages?.content?.max_turns).toBe(200);
+
+    const empty = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, stages: { catalog: {} } },
+    });
+    expect(empty.llm.stages).toBeUndefined();
+  });
+
+  test('omits stages when not configured', () => {
+    expect(validateConfig(baseConfig).llm.stages).toBeUndefined();
+  });
+});
+
+describe('resolveLlmForStage', () => {
+  const config = validateConfig({
+    ...baseConfig,
+    llm: {
+      ...baseConfig.llm,
+      provider: 'custom',
+      model: 'base-model',
+      api_key: 'base-key',
+      base_url: 'http://localhost/v1',
+      effort: 'max',
+      enable_thinking: true,
+      context_window: 131072,
+      stages: {
+        catalog: { model: 'pro-model', effort: 'high', max_turns: 18 },
+        content: { effort: 'medium', max_turns: 60 },
+      },
+    },
+  });
+
+  test('stage fields override the top-level llm config', () => {
+    const catalog = resolveLlmForStage(config, 'catalog');
+    expect(catalog.model).toBe('pro-model');
+    expect(catalog.effort).toBe('high');
+    expect(catalog.maxTurns).toBe(18);
+    // inherited from the top-level config
+    expect(catalog.enableThinking).toBe(true);
+    expect(catalog.contextWindow).toBe(131072);
+    expect(catalog.apiKey).toBe('base-key');
+    expect(catalog.baseURL).toBe('http://localhost/v1');
+
+    const content = resolveLlmForStage(config, 'content');
+    expect(content.model).toBe('base-model');
+    expect(content.effort).toBe('medium');
+    expect(content.maxTurns).toBe(60);
+  });
+
+  test('falls back to the top-level config when no stage is given', () => {
+    const resolved = resolveLlmForStage(config);
+    expect(resolved.model).toBe('base-model');
+    expect(resolved.effort).toBe('max');
+    expect(resolved.maxTurns).toBeUndefined();
   });
 });

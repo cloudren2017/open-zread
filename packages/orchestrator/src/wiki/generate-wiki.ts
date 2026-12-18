@@ -184,7 +184,9 @@ export async function generateWikiContent(options?: GenerateWikiOptions): Promis
             writePageTool
           ],
           prompts: buildPagePrompt(page, allPages),
-          maxTurns: options?.maxTurns ?? 90,
+          stage: 'content',
+          maxTurns: options?.maxTurns,
+          defaultMaxTurns: 90,
           // 通过 onEvent 将 CatalogEvent 转换为 ArticleEventPayload
           onEvent: (catalogEvent) => {
             // 将 CatalogEvent 转换为 ArticleEventPayload

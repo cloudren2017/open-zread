@@ -18,6 +18,26 @@ export type LLMApiType = 'anthropic-messages' | 'openai-completions' | 'openai-r
 export type LLMEffort = 'low' | 'medium' | 'high' | 'max';
 
 /**
+ * 生成阶段名：catalog = 蓝图/目录规划，content = Wiki 内容生成
+ */
+export type LLMStageName = 'catalog' | 'content';
+
+/**
+ * LLMStageConfig - 阶段级覆盖配置
+ *
+ * 未配置的字段继承 llm 顶层配置；max_turns 为该阶段 Agent 的最大轮次
+ */
+export interface LLMStageConfig {
+  model?: string | null;
+  api_type?: LLMApiType | null;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  effort?: LLMEffort | null;
+  enable_thinking?: boolean | null;
+  max_turns?: number | null;
+}
+
+/**
  * LLMConfig - LLM Provider Configuration
  *
  * 部分字段可为 null，表示待配置状态
@@ -39,6 +59,8 @@ export interface LLMConfig {
   enable_thinking?: boolean | null;
   api_key: string | null;
   base_url: string | null;
+  /** 阶段级覆盖：catalog（蓝图）/ content（内容生成） */
+  stages?: Partial<Record<LLMStageName, LLMStageConfig>> | null;
 }
 
 /**

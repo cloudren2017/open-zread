@@ -45,6 +45,7 @@ export async function generateWikiCatalog(
   const result = await createAgent({
     tools: BLUEPRINT_TOOLS,
     prompts: GenerateCatalog as string,
+    stage: 'catalog',
     onEvent,
   });
 
