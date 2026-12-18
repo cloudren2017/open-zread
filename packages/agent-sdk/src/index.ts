@@ -259,6 +259,12 @@ export {
   estimateCost,
   MODEL_PRICING,
   AUTOCOMPACT_BUFFER_TOKENS,
+  DEFAULT_CONTEXT_WINDOW,
+  MAX_CONTEXT_WINDOW,
+  DEFAULT_MAX_OUTPUT_TOKENS,
+  MAX_OUTPUT_TOKENS,
+  clampContextWindowSize,
+  clampMaxOutputTokens,
 } from './utils/tokens.js'
 
 // --------------------------------------------------------------------------
@@ -271,7 +277,7 @@ export {
   microCompactMessages,
   createAutoCompactState,
 } from './utils/compact.js'
-export type { AutoCompactState } from './utils/compact.js'
+export type { AutoCompactState, AutoCompactOptions } from './utils/compact.js'
 
 // --------------------------------------------------------------------------
 // Retry Logic
@@ -415,6 +421,7 @@ export type {
   AgentOptions,
   AgentDefinition,
   QueryResult,
+  EffortLevel,
   ThinkingConfig,
   TokenUsage,
 

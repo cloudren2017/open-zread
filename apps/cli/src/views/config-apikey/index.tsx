@@ -90,6 +90,10 @@ export default function ConfigApiKeyPage() {
     if (config.llm.provider !== targetProvider) {
       setField('llm.fallback_models', []);
       setField('llm.api_type', null);
+      setField('llm.context_window', null);
+      setField('llm.max_output_tokens', null);
+      setField('llm.effort', null);
+      setField('llm.enable_thinking', null);
     }
 
     // 直接返回上一级（使用 -1 避免路由栈堆积）

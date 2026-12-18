@@ -31,6 +31,9 @@ interface ExtendedMessageParams {
     type: 'enabled'
     budget_tokens: number
   }
+  output_config?: {
+    effort: 'low' | 'medium' | 'high' | 'max'
+  }
 }
 
 export class AnthropicProvider implements LLMProvider {
@@ -63,8 +66,12 @@ export class AnthropicProvider implements LLMProvider {
       }
     }
 
+    if (params.effort) {
+      requestParams.output_config = { effort: params.effort }
+    }
+
     const response = await this.client.messages.create(
-      requestParams as Anthropic.MessageCreateParamsNonStreaming
+      requestParams as unknown as Anthropic.MessageCreateParamsNonStreaming
     )
 
     const extendedUsage = response.usage as ExtendedUsage

@@ -2,13 +2,24 @@ import { describe, test, expect } from 'bun:test'
 import { QueryEngine } from '../engine.js'
 import { DEFAULT_RETRY_CONFIG } from '../utils/retry.js'
 import type { LLMProvider, CreateMessageParams, CreateMessageResponse } from '../providers/types.js'
-import type { SDKMessage, SDKResultMessage } from '../types.js'
+import type { SDKMessage, SDKResultMessage, EffortLevel } from '../types.js'
 
 function errorWithStatus(message: string, status: number): Error {
   return Object.assign(new Error(message), { status })
 }
 
-function createEngine(provider: LLMProvider, fallbackModels?: string[]): QueryEngine {
+interface EngineOverrides {
+  effort?: EffortLevel
+  maxTokens?: number
+  contextWindow?: number
+  enableThinking?: boolean
+}
+
+function createEngine(
+  provider: LLMProvider,
+  fallbackModels?: string[],
+  overrides: EngineOverrides = {},
+): QueryEngine {
   return new QueryEngine({
     cwd: '/tmp',
     model: 'primary',
@@ -17,7 +28,10 @@ function createEngine(provider: LLMProvider, fallbackModels?: string[]): QueryEn
     tools: [],
     systemPrompt: 'You are a test agent.',
     maxTurns: 2,
-    maxTokens: 100,
+    maxTokens: overrides.maxTokens ?? 100,
+    contextWindow: overrides.contextWindow,
+    effort: overrides.effort,
+    enableThinking: overrides.enableThinking,
     canUseTool: async () => ({ behavior: 'allow' }),
     includePartialMessages: false,
     retryConfig: { ...DEFAULT_RETRY_CONFIG, maxRetries: 0 },
@@ -114,5 +128,31 @@ describe('QueryEngine model fallback', () => {
     expect(result?.subtype).toBe('error')
     expect(result?.errors?.join('\n')).toContain('primary -> backup')
     expect(calls).toEqual(['primary', 'backup'])
+  })
+
+  test('sends default effort high and honors explicit effort/maxTokens overrides', async () => {
+    const seen: CreateMessageParams[] = []
+    const provider: LLMProvider = {
+      apiType: 'openai-completions',
+      async createMessage(params: CreateMessageParams): Promise<CreateMessageResponse> {
+        seen.push(params)
+        return successResponse('ok')
+      },
+    }
+
+    await collect(createEngine(provider), 'hello')
+    expect(seen[0]?.effort).toBe('high')
+    expect(seen[0]?.maxTokens).toBe(100)
+    expect(seen[0]?.enableThinking).toBeUndefined()
+
+    await collect(createEngine(provider, undefined, { effort: 'max', maxTokens: 999999 }), 'again')
+    expect(seen[1]?.effort).toBe('max')
+    expect(seen[1]?.maxTokens).toBe(32_768)
+
+    await collect(createEngine(provider, undefined, { enableThinking: true }), 'think')
+    expect(seen[2]?.enableThinking).toBe(true)
+
+    await collect(createEngine(provider, undefined, { enableThinking: false }), 'no-think')
+    expect(seen[3]?.enableThinking).toBe(false)
   })
 })

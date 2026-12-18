@@ -44,4 +44,19 @@ describe('retry classification', () => {
     expect(isPromptTooLongError(err)).toBe(true)
     expect(isModelUnavailableError(err)).toBe(false)
   })
+
+  test('prompt-too-long detects context overflow but not output max_tokens validation errors', () => {
+    expect(isPromptTooLongError(errorWithStatus(
+      "This model's maximum context length is 128000 tokens",
+      400,
+    ))).toBe(true)
+    expect(isPromptTooLongError(errorWithStatus('context_length_exceeded', 400))).toBe(true)
+    expect(isPromptTooLongError(errorWithStatus('request too large', 413))).toBe(true)
+
+    expect(isPromptTooLongError(errorWithStatus('max_tokens must be <= 8192', 400))).toBe(false)
+    expect(isPromptTooLongError(errorWithStatus(
+      'max_tokens: 50000 > 32000, which is the maximum allowed number of output tokens',
+      400,
+    ))).toBe(false)
+  })
 })

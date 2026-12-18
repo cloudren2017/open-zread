@@ -31,7 +31,7 @@ export type {
 } from './wiki.js'
 
 // Config types
-export type { AppConfig, LLMConfig, LLMApiType, ScanConfig } from './config.js'
+export type { AppConfig, LLMConfig, LLMApiType, LLMEffort, ScanConfig } from './config.js'
 
 // Cache types
 export type { CacheManifest } from './cache.js'

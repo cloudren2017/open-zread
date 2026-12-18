@@ -32,6 +32,9 @@ import type {
 } from './providers/types.js'
 import {
   estimateCost,
+  estimateTokens,
+  estimateSystemPromptTokens,
+  clampMaxOutputTokens,
 } from './utils/tokens.js'
 import {
   shouldAutoCompact,
@@ -231,6 +234,10 @@ export class QueryEngine {
     // Build system prompt
     const systemPrompt = await buildSystemPrompt(this.config)
 
+    // Tokens consumed outside the conversation messages
+    const contextOverheadTokens =
+      estimateSystemPromptTokens(systemPrompt) + estimateTokens(JSON.stringify(tools))
+
     // Emit init system message
     yield {
       type: 'system',
@@ -259,7 +266,10 @@ export class QueryEngine {
       }
 
       // Auto-compact if context is too large
-      if (shouldAutoCompact(this.messages, this.activeModel, this.compactState)) {
+      if (shouldAutoCompact(this.messages, this.activeModel, this.compactState, {
+        contextWindow: this.config.contextWindow,
+        extraTokens: contextOverheadTokens,
+      })) {
         await this.executeHooks('PreCompact')
         try {
           const result = await compactConversation(
@@ -302,7 +312,9 @@ export class QueryEngine {
                 : apiMessages
               return this.provider.createMessage({
                 model,
-                maxTokens: this.config.maxTokens,
+                maxTokens: clampMaxOutputTokens(this.config.maxTokens),
+                effort: this.config.effort ?? 'high',
+                enableThinking: this.config.enableThinking,
                 system: systemPrompt,
                 messages: requestMessages,
                 tools: tools.length > 0 ? tools : undefined,

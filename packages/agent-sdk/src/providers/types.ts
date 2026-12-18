@@ -8,7 +8,7 @@
  * representation. Providers convert to/from their native API format.
  */
 
-import type { ToolInputParams, ImageSource, ToolInputSchemaProperty } from '../types.js'
+import type { ToolInputParams, ImageSource, ToolInputSchemaProperty, EffortLevel } from '../types.js'
 
 // --------------------------------------------------------------------------
 // API Type
@@ -27,6 +27,9 @@ export interface CreateMessageParams {
   messages: NormalizedMessageParam[]
   tools?: NormalizedTool[]
   thinking?: { type: string; budget_tokens?: number }
+  effort?: EffortLevel
+  /** Pass enable_thinking through to OpenAI-compatible providers */
+  enableThinking?: boolean
 }
 
 /**

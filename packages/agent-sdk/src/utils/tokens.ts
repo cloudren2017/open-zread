@@ -6,10 +6,48 @@
  */
 
 /**
- * Rough token estimation: ~4 chars per token (conservative).
+ * Default context window (tokens) when a model cannot be recognized.
+ */
+export const DEFAULT_CONTEXT_WINDOW = 256_000
+
+/**
+ * Maximum configurable context window (tokens).
+ */
+export const MAX_CONTEXT_WINDOW = 1_000_000
+
+/**
+ * Default and maximum output tokens per request.
+ */
+export const DEFAULT_MAX_OUTPUT_TOKENS = 32_768
+export const MAX_OUTPUT_TOKENS = 32_768
+
+function isCJKCodePoint(codePoint: number): boolean {
+  return (
+    (codePoint >= 0x4e00 && codePoint <= 0x9fff) ||
+    (codePoint >= 0x3400 && codePoint <= 0x4dbf) ||
+    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+    (codePoint >= 0x3040 && codePoint <= 0x30ff) ||
+    (codePoint >= 0xac00 && codePoint <= 0xd7af) ||
+    (codePoint >= 0x3000 && codePoint <= 0x303f)
+  )
+}
+
+/**
+ * Rough token estimation: ~4 chars per token for ASCII, ~1 token per CJK char.
  */
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4)
+  if (!text) return 0
+  let cjkChars = 0
+  let otherChars = 0
+  for (const char of text) {
+    const codePoint = char.codePointAt(0) ?? 0
+    if (isCJKCodePoint(codePoint)) {
+      cjkChars++
+    } else {
+      otherChars += char.length
+    }
+  }
+  return Math.ceil(cjkChars + otherChars / 4)
 }
 
 /**
@@ -69,40 +107,66 @@ export function getTokenCountFromUsage(usage: {
 }
 
 /**
- * Get the context window size for a model.
+ * Clamp an explicit context window into the supported range.
  */
-export function getContextWindowSize(model: string): number {
+export function clampContextWindowSize(size: number): number {
+  if (!Number.isFinite(size) || size <= 0) return DEFAULT_CONTEXT_WINDOW
+  return Math.min(Math.floor(size), MAX_CONTEXT_WINDOW)
+}
+
+/**
+ * Clamp/normalize max output tokens. Defaults to 32K, capped at 32K.
+ */
+export function clampMaxOutputTokens(tokens?: number): number {
+  if (tokens === undefined || !Number.isFinite(tokens) || tokens <= 0) {
+    return DEFAULT_MAX_OUTPUT_TOKENS
+  }
+  return Math.min(Math.floor(tokens), MAX_OUTPUT_TOKENS)
+}
+
+/**
+ * Get the context window size for a model.
+ * Explicit config override wins; otherwise infer from the model name,
+ * falling back to DEFAULT_CONTEXT_WINDOW (256K).
+ */
+export function getContextWindowSize(model: string, contextWindow?: number): number {
+  if (contextWindow !== undefined) {
+    return clampContextWindowSize(contextWindow)
+  }
+
+  const modelLower = model.toLowerCase()
+
   // Anthropic model context windows
-  if (model.includes('opus-4') && model.includes('1m')) return 1_000_000
-  if (model.includes('opus-4')) return 200_000
-  if (model.includes('sonnet-4')) return 200_000
-  if (model.includes('haiku-4')) return 200_000
-  if (model.includes('claude-3')) return 200_000
+  if (modelLower.includes('opus-4') && modelLower.includes('1m')) return MAX_CONTEXT_WINDOW
+  if (modelLower.includes('opus-4')) return 200_000
+  if (modelLower.includes('sonnet-4')) return 200_000
+  if (modelLower.includes('haiku-4')) return 200_000
+  if (modelLower.includes('claude-3')) return 200_000
 
   // OpenAI model context windows
-  if (model.includes('gpt-4o')) return 128_000
-  if (model.includes('gpt-4-turbo')) return 128_000
-  if (model.includes('gpt-4-1')) return 1_000_000
-  if (model.includes('gpt-4')) return 128_000
-  if (model.includes('gpt-3.5')) return 16_385
-  if (model.includes('o1')) return 200_000
-  if (model.includes('o3')) return 200_000
-  if (model.includes('o4')) return 200_000
+  if (modelLower.includes('gpt-4o')) return 128_000
+  if (modelLower.includes('gpt-4-turbo')) return 128_000
+  if (modelLower.includes('gpt-4-1')) return MAX_CONTEXT_WINDOW
+  if (modelLower.includes('gpt-4')) return 128_000
+  if (modelLower.includes('gpt-3.5')) return 16_385
+  if (modelLower.includes('o1')) return 200_000
+  if (modelLower.includes('o3')) return 200_000
+  if (modelLower.includes('o4')) return 200_000
 
   // DeepSeek models
-  if (model.includes('deepseek')) return 128_000
+  if (modelLower.includes('deepseek')) return 128_000
 
   // GLM models (阿里云通义千问/GLM)
-  if (model.includes('glm')) return 128_000  // GLM-4/GLM-5 约 128k context
-  if (model.includes('qwen')) return 128_000  // 通义千问
-  if (model.includes('tongyi')) return 128_000
+  if (modelLower.includes('glm')) return 128_000  // GLM-4/GLM-5 约 128k context
+  if (modelLower.includes('qwen')) return 128_000  // 通义千问
+  if (modelLower.includes('tongyi')) return 128_000
 
   // Other Chinese models
-  if (model.includes('yi')) return 32_000    // 零一万物
-  if (model.includes('baichuan')) return 32_000  // 百川
+  if (modelLower.includes('yi')) return 32_000    // 零一万物
+  if (modelLower.includes('baichuan')) return 32_000  // 百川
 
   // Default
-  return 128_000  // 更保守的默认值，避免超出小上下文模型的限制
+  return DEFAULT_CONTEXT_WINDOW
 }
 
 /**
@@ -113,8 +177,8 @@ export const AUTOCOMPACT_BUFFER_TOKENS = 13_000
 /**
  * Get the auto-compact threshold for a model.
  */
-export function getAutoCompactThreshold(model: string): number {
-  return getContextWindowSize(model) - AUTOCOMPACT_BUFFER_TOKENS
+export function getAutoCompactThreshold(model: string, contextWindow?: number): number {
+  return getContextWindowSize(model, contextWindow) - AUTOCOMPACT_BUFFER_TOKENS
 }
 
 /**

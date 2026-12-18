@@ -3,10 +3,14 @@ import { existsSync, readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { parse, stringify } from 'yaml';
-import type { AppConfig, LLMApiType, LLMConfig, ScanConfig } from '@open-zread/types';
+import type { AppConfig, LLMApiType, LLMConfig, LLMEffort, ScanConfig } from '@open-zread/types';
 import { ensureDir } from '../file-io';
 
 const CONFIG_PATH = join(homedir(), '.zread', 'config.yaml');
+
+const MAX_CONTEXT_WINDOW = 1_000_000;
+const MAX_OUTPUT_TOKENS = 32_768;
+const VALID_EFFORTS: readonly LLMEffort[] = ['low', 'medium', 'high', 'max'];
 
 /**
  * 默认配置 - 首次使用时的初始配置
@@ -110,6 +114,25 @@ export function validateConfig(raw: unknown): AppConfig {
     llmConfig.api_type = apiType;
   }
 
+  const contextWindow = validatePositiveInt(llm.context_window, MAX_CONTEXT_WINDOW);
+  if (contextWindow !== undefined) {
+    llmConfig.context_window = contextWindow;
+  }
+
+  const maxOutputTokens = validatePositiveInt(llm.max_output_tokens, MAX_OUTPUT_TOKENS);
+  if (maxOutputTokens !== undefined) {
+    llmConfig.max_output_tokens = maxOutputTokens;
+  }
+
+  const effort = validateEffort(llm.effort);
+  if (effort) {
+    llmConfig.effort = effort;
+  }
+
+  if (typeof llm.enable_thinking === 'boolean') {
+    llmConfig.enable_thinking = llm.enable_thinking;
+  }
+
   // scan 字段验证（可选）
   const scan = validateScanConfig(config.scan);
 
@@ -148,6 +171,21 @@ function validateApiType(raw: unknown): LLMApiType | undefined {
     return raw;
   }
   return undefined;
+}
+
+function validatePositiveInt(raw: unknown, max: number): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return undefined;
+  }
+  return Math.min(Math.floor(raw), max);
+}
+
+function validateEffort(raw: unknown): LLMEffort | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const normalized = raw.trim().toLowerCase() as LLMEffort;
+  return VALID_EFFORTS.includes(normalized) ? normalized : undefined;
 }
 
 function validateScanConfig(raw: unknown): ScanConfig | undefined {

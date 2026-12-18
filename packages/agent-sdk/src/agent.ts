@@ -41,6 +41,7 @@ import { createHookRegistry, type HookRegistry, type HookEvent, HOOK_EVENTS } fr
 import { initBundledSkills } from './skills/index.js'
 import { createProvider, type LLMProvider, type ApiType } from './providers/index.js'
 import type { NormalizedMessageParam } from './providers/types.js'
+import { clampMaxOutputTokens } from './utils/tokens.js'
 
 // --------------------------------------------------------------------------
 // Agent class
@@ -306,7 +307,10 @@ export class Agent {
       appendSystemPrompt,
       maxTurns: opts.maxTurns ?? 10,
       maxBudgetUsd: opts.maxBudgetUsd,
-      maxTokens: opts.maxTokens ?? 16384,
+      maxTokens: clampMaxOutputTokens(opts.maxTokens),
+      contextWindow: opts.contextWindow,
+      effort: opts.effort ?? 'high',
+      enableThinking: opts.enableThinking,
       thinking: opts.thinking,
       jsonSchema: opts.jsonSchema,
       canUseTool,

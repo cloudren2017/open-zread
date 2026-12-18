@@ -34,6 +34,13 @@ export function createAutoCompactState(): AutoCompactState {
   }
 }
 
+export interface AutoCompactOptions {
+  /** Explicit context window override (tokens) */
+  contextWindow?: number
+  /** Tokens used outside the message list (system prompt, tool schemas) */
+  extraTokens?: number
+}
+
 /**
  * Check if auto-compaction should trigger.
  */
@@ -41,11 +48,12 @@ export function shouldAutoCompact(
   messages: NormalizedMessageParam[],
   model: string,
   state: AutoCompactState,
+  options?: AutoCompactOptions,
 ): boolean {
   if (state.consecutiveFailures >= 3) return false
 
-  const estimatedTokens = estimateMessagesTokens(messages)
-  const threshold = getAutoCompactThreshold(model)
+  const estimatedTokens = estimateMessagesTokens(messages) + (options?.extraTokens ?? 0)
+  const threshold = getAutoCompactThreshold(model, options?.contextWindow)
 
   return estimatedTokens >= threshold
 }

@@ -68,5 +68,90 @@ describe('validateConfig llm fallback/api_type section', () => {
     const config = validateConfig(baseConfig);
     expect(config.llm.fallback_models).toBeUndefined();
     expect(config.llm.api_type).toBeUndefined();
+    expect(config.llm.context_window).toBeUndefined();
+    expect(config.llm.max_output_tokens).toBeUndefined();
+    expect(config.llm.effort).toBeUndefined();
+    expect(config.llm.enable_thinking).toBeUndefined();
+  });
+});
+
+describe('validateConfig llm token limits and effort section', () => {
+  test('normalizes context_window and clamps to 1M', () => {
+    const valid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, context_window: 262144.9 },
+    });
+    expect(valid.llm.context_window).toBe(262144);
+
+    const clamped = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, context_window: 9_000_000 },
+    });
+    expect(clamped.llm.context_window).toBe(1_000_000);
+
+    const invalid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, context_window: -1 },
+    });
+    expect(invalid.llm.context_window).toBeUndefined();
+  });
+
+  test('normalizes max_output_tokens and clamps to 32K', () => {
+    const valid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, max_output_tokens: 4096.7 },
+    });
+    expect(valid.llm.max_output_tokens).toBe(4096);
+
+    const clamped = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, max_output_tokens: 100_000 },
+    });
+    expect(clamped.llm.max_output_tokens).toBe(32_768);
+
+    const invalid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, max_output_tokens: '32768' },
+    });
+    expect(invalid.llm.max_output_tokens).toBeUndefined();
+  });
+
+  test('accepts effort low/medium/high/max (normalized) and drops invalid values', () => {
+    for (const effort of ['low', 'medium', 'high', 'max'] as const) {
+      const config = validateConfig({
+        ...baseConfig,
+        llm: { ...baseConfig.llm, effort },
+      });
+      expect(config.llm.effort).toBe(effort);
+    }
+
+    const normalized = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, effort: ' HIGH ' },
+    });
+    expect(normalized.llm.effort).toBe('high');
+
+    const invalid = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, effort: 'ultra' },
+    });
+    expect(invalid.llm.effort).toBeUndefined();
+  });
+
+  test('keeps boolean enable_thinking and drops invalid values', () => {
+    expect(validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, enable_thinking: true },
+    }).llm.enable_thinking).toBe(true);
+
+    expect(validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, enable_thinking: false },
+    }).llm.enable_thinking).toBe(false);
+
+    expect(validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, enable_thinking: 'true' },
+    }).llm.enable_thinking).toBeUndefined();
   });
 });

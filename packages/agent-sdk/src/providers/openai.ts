@@ -57,6 +57,8 @@ interface OpenAIRequestBody {
   max_tokens: number
   messages: OpenAIChatMessage[]
   tools?: OpenAITool[]
+  reasoning_effort?: string
+  enable_thinking?: boolean
 }
 
 interface OpenAIChatResponse {
@@ -108,6 +110,14 @@ export class OpenAIProvider implements LLMProvider {
 
     if (tools && tools.length > 0) {
       body.tools = tools
+    }
+
+    if (params.effort) {
+      body.reasoning_effort = params.effort
+    }
+
+    if (params.enableThinking !== undefined) {
+      body.enable_thinking = params.enableThinking
     }
 
     // Make API call

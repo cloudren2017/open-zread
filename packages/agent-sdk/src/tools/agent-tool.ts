@@ -10,6 +10,7 @@ import { QueryEngine } from '../engine.js'
 import { getAllBaseTools, filterTools } from './index.js'
 import { createProvider } from '../providers/index.js'
 import { getString, getRequiredString } from './types.js'
+import { DEFAULT_MAX_OUTPUT_TOKENS } from '../utils/tokens.js'
 
 // Store for registered agent definitions
 let registeredAgents: Record<string, AgentDefinition> = {}
@@ -120,7 +121,7 @@ export const AgentTool: ToolDefinition = {
       tools,
       systemPrompt,
       maxTurns: agentDef?.maxTurns || 10,
-      maxTokens: 16384,
+      maxTokens: DEFAULT_MAX_OUTPUT_TOKENS,
       canUseTool: async () => ({ behavior: 'allow' }),
       includePartialMessages: false,
     })

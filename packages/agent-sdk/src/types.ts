@@ -401,10 +401,13 @@ export interface ModelInfo {
   displayName: string
   description: string
   supportsEffort?: boolean
-  supportedEffortLevels?: ('low' | 'medium' | 'high' | 'max')[]
+  supportedEffortLevels?: EffortLevel[]
   supportsAdaptiveThinking?: boolean
   supportsFastMode?: boolean
 }
+
+/** Reasoning/thinking effort level. Default: high; maximum supported: max. */
+export type EffortLevel = 'low' | 'medium' | 'high' | 'max'
 
 export interface AgentOptions {
   /** LLM model ID */
@@ -463,10 +466,14 @@ export interface AgentOptions {
   mcpServers?: Record<string, McpServerConfig | McpSdkServerConfig>
   /** Custom subagent definitions */
   agents?: Record<string, AgentDefinition>
-  /** Maximum tokens for responses */
+  /** Maximum tokens for responses (default 32K, max 32K) */
   maxTokens?: number
-  /** Effort level for reasoning */
-  effort?: 'low' | 'medium' | 'high' | 'max'
+  /** Explicit context window size in tokens (default 256K, max 1M) */
+  contextWindow?: number
+  /** Effort level for reasoning (default: high, max: max) */
+  effort?: EffortLevel
+  /** Pass enable_thinking through to OpenAI-compatible providers */
+  enableThinking?: boolean
   /** Fallback models tried in order if the primary model is unavailable */
   fallbackModels?: string[]
   /** Continue the most recent session in cwd */
@@ -547,6 +554,12 @@ export interface QueryEngineConfig {
   maxTurns: number
   maxBudgetUsd?: number
   maxTokens: number
+  /** Explicit context window size in tokens (default 256K, max 1M) */
+  contextWindow?: number
+  /** Effort level for reasoning (default: high, max: max) */
+  effort?: EffortLevel
+  /** Pass enable_thinking through to OpenAI-compatible providers */
+  enableThinking?: boolean
   thinking?: ThinkingConfig
   jsonSchema?: Record<string, unknown>
   canUseTool: CanUseToolFn

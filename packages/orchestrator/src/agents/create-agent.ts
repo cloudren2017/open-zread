@@ -62,6 +62,10 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
   const providerId = config.llm.provider ?? undefined;
   const apiType = config.llm.api_type ?? undefined;
   const fallbackModels = config.llm.fallback_models;
+  const contextWindow = config.llm.context_window ?? undefined;
+  const maxTokens = config.llm.max_output_tokens ?? undefined;
+  const effort = config.llm.effort ?? undefined;
+  const enableThinking = config.llm.enable_thinking ?? undefined;
 
   // 验证必需配置
   if (!model || !apiKey || !baseURL) {
@@ -134,6 +138,10 @@ export async function createAgent(options: CreateBlueprintAgentOptions): Promise
     providerId,
     apiType,
     fallbackModels,
+    contextWindow,
+    maxTokens,
+    effort,
+    enableThinking,
     cwd: process.cwd(),
     tools: options.tools,
     systemPrompt: SYSTEM_PROMPTS[docLanguage],

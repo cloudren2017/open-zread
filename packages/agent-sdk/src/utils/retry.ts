@@ -148,17 +148,28 @@ export async function withRetry<T>(
 }
 
 /**
- * Check if an error is a "prompt too long" error.
+ * Check if an error is a "prompt too long" / context-overflow error.
+ *
+ * Must not match output-budget validation errors such as
+ * "max_tokens must be <= 8192".
  */
 export function isPromptTooLongError(err: unknown): boolean {
   const info = getErrorInfo(err)
-  if (info.status === 400) {
-    const message = info.message || ''
-    return message.includes('prompt is too long') ||
-      message.includes('max_tokens') ||
-      message.includes('context length')
-  }
-  return false
+  if (info.status === 413) return true
+  if (info.status !== 400) return false
+  const message = (info.message || '').toLowerCase()
+  return (
+    message.includes('prompt is too long') ||
+    message.includes('prompt too long') ||
+    message.includes('context length') ||
+    message.includes('context_length') ||
+    message.includes('maximum context') ||
+    message.includes('reduce the length') ||
+    message.includes('too many tokens') ||
+    message.includes('input is too long') ||
+    message.includes('input length') ||
+    message.includes('token limit')
+  )
 }
 
 /**
