@@ -57,6 +57,12 @@ describe('validateConfig llm fallback/api_type section', () => {
     });
     expect(valid.llm.api_type).toBe('openai-completions');
 
+    const responses = validateConfig({
+      ...baseConfig,
+      llm: { ...baseConfig.llm, api_type: 'openai-responses' },
+    });
+    expect(responses.llm.api_type).toBe('openai-responses');
+
     const invalid = validateConfig({
       ...baseConfig,
       llm: { ...baseConfig.llm, api_type: 'grpc' },

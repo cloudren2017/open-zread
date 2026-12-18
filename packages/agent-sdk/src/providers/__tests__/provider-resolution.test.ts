@@ -24,6 +24,26 @@ describe('provider resolution', () => {
     expect(resolveProviderApiType('testcommany', 'https://gateway.example.com/anthropic')).toBe('anthropic-messages')
   })
 
+  test('openai-responses is selectable by api type or provider id', () => {
+    expect(resolveProviderApiType('openai-responses')).toBe('openai-responses')
+    expect(resolveProviderApiType('responses')).toBe('openai-responses')
+
+    const provider = createProvider('openai-responses', {
+      apiKey: 'test-key',
+      baseURL: 'http://10.111.32.151:3001/v1',
+    })
+    expect(provider.apiType).toBe('openai-responses')
+
+    const agent = createAgent({
+      providerId: 'custom',
+      apiType: 'openai-responses',
+      apiKey: 'test-key',
+      baseURL: 'http://10.111.32.151:3001/v1',
+      model: 'deepseek-v4.1-flash-1214',
+    })
+    expect(agent.getApiType()).toBe('openai-responses')
+  })
+
   test('unknown provider without base_url throws', () => {
     expect(() => createProvider('testcommany')).toThrow('Unsupported provider')
   })

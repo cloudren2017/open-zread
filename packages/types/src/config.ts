@@ -10,7 +10,7 @@
 /**
  * LLM API protocol type
  */
-export type LLMApiType = 'anthropic-messages' | 'openai-completions';
+export type LLMApiType = 'anthropic-messages' | 'openai-completions' | 'openai-responses';
 
 /**
  * LLM reasoning effort levels

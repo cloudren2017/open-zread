@@ -14,7 +14,7 @@ import type { ToolInputParams, ImageSource, ToolInputSchemaProperty, EffortLevel
 // API Type
 // --------------------------------------------------------------------------
 
-export type ApiType = 'anthropic-messages' | 'openai-completions'
+export type ApiType = 'anthropic-messages' | 'openai-completions' | 'openai-responses'
 
 // --------------------------------------------------------------------------
 // Normalized Request

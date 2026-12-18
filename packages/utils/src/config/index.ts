@@ -167,7 +167,7 @@ function validateFallbackModels(raw: unknown, primaryModel: string | null): stri
 }
 
 function validateApiType(raw: unknown): LLMApiType | undefined {
-  if (raw === 'anthropic-messages' || raw === 'openai-completions') {
+  if (raw === 'anthropic-messages' || raw === 'openai-completions' || raw === 'openai-responses') {
     return raw;
   }
   return undefined;

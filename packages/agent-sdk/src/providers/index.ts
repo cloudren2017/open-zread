@@ -9,10 +9,12 @@ export type { ApiType, LLMProvider, CreateMessageParams, CreateMessageResponse, 
 
 export { AnthropicProvider } from './anthropic.js'
 export { OpenAIProvider } from './openai.js'
+export { OpenAIResponsesProvider } from './openai-responses.js'
 
 import type { ApiType, LLMProvider } from './types.js'
 import { AnthropicProvider } from './anthropic.js'
 import { OpenAIProvider } from './openai.js'
+import { OpenAIResponsesProvider } from './openai-responses.js'
 
 /**
  * Provider ID to ApiType mapping.
@@ -24,6 +26,8 @@ const PROVIDER_ID_TO_API_TYPE: Record<string, ApiType> = {
   'openai': 'openai-completions',
   'openai-completions': 'openai-completions',
   'openai-compatible': 'openai-completions',
+  'openai-responses': 'openai-responses',
+  'responses': 'openai-responses',
   'deepseek': 'openai-completions',
   'zhipu': 'openai-completions',
   'qwen': 'openai-completions',
@@ -67,7 +71,7 @@ export function createProvider(
   const apiType = resolveProviderApiType(providerIdOrApiType, opts.baseURL)
   if (!apiType) {
     throw new Error(
-      `Unsupported provider: ${providerIdOrApiType}. Set api_type (anthropic-messages | openai-completions) or provide a base_url. Supported: anthropic, openai, openai-compatible, deepseek, zhipu, qwen, moonshot, custom`,
+      `Unsupported provider: ${providerIdOrApiType}. Set api_type (anthropic-messages | openai-completions | openai-responses) or provide a base_url. Supported: anthropic, openai, openai-compatible, deepseek, zhipu, qwen, moonshot, custom`,
     )
   }
 
@@ -76,6 +80,8 @@ export function createProvider(
       return new AnthropicProvider(opts)
     case 'openai-completions':
       return new OpenAIProvider(opts)
+    case 'openai-responses':
+      return new OpenAIResponsesProvider(opts)
     default:
       throw new Error(`Unsupported API type: ${apiType}`)
   }
