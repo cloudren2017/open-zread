@@ -82,27 +82,44 @@ export async function buildRepoMap(
  * @param symbols - Symbol manifest from Parser
  * @returns DirectoryTreeOutput with pure directory structure
  */
-export function buildDirectoryTreeOnly(symbols: SymbolManifest): DirectoryTreeOutput {
+export function buildDirectoryTreeOnly(symbols: SymbolManifest, extraFiles?: string[]): DirectoryTreeOutput {
+  const treeFiles = [...symbols.symbols];
+  const existingFiles = new Set(treeFiles.map(symbol => normalizePath(symbol.file)));
+
+  for (const filePath of extraFiles || []) {
+    const normalized = normalizePath(filePath);
+    if (existingFiles.has(normalized)) continue;
+    existingFiles.add(normalized);
+    treeFiles.push({
+      file: filePath,
+      exports: [],
+      functions: [],
+      imports: [],
+      docstrings: [],
+    });
+  }
+
   // Use Set for O(n) directory extraction instead of O(n²) with includes()
   const dirSet = new Set<string>();
 
-  for (const symbol of symbols.symbols) {
-    const parts = symbol.file.split('/');
-    // Build all parent directories
+  for (const symbol of treeFiles) {
+    const parts = normalizePath(symbol.file).split('/');
     for (let i = 1; i < parts.length; i++) {
       dirSet.add(parts.slice(0, i).join('/'));
     }
   }
 
-  // Convert to sorted array
   const directories = [...dirSet].sort();
-
-  // Build tree string
   const lines: string[] = ['Project Structure', ''];
-  const tree = buildDirectoryTree(symbols.symbols);
+  const tree = buildDirectoryTree(treeFiles);
 
-  // Format tree without symbols
-  formatTreeOnly(tree.children || [], lines, '');
+  if (treeFiles.length > 500) {
+    lines.push(`(large repo: ${treeFiles.length} files, ${directories.length} directories; file lists omitted, directory file counts shown - use get_module_details with a specific directory for file names)`);
+    lines.push('');
+    formatTreeCompressed(tree.children || [], lines, '', true);
+  } else {
+    formatTreeOnly(tree.children || [], lines, '');
+  }
 
   const content = lines.join('\n');
 
@@ -110,6 +127,65 @@ export function buildDirectoryTreeOnly(symbols: SymbolManifest): DirectoryTreeOu
     content,
     directories,
   };
+}
+
+function normalizePath(filePath: string): string {
+  return filePath.replace(/\\/g, '/');
+}
+
+const MAX_TREE_FILES_PER_DIR = 15;
+const MAX_ROOT_FILES_IN_COMPRESSED_TREE = 25;
+
+function countTreeFiles(node: DirectoryTreeNode): number {
+  if (node.type !== 'directory') return 1;
+  return (node.children || []).reduce((sum, child) => sum + countTreeFiles(child), 0);
+}
+
+/**
+ * Format a compact directory-only tree for large repos (directories + file counts).
+ */
+function formatTreeCompressed(
+  nodes: DirectoryTreeNode[],
+  lines: string[],
+  prefix: string,
+  isRoot: boolean
+): void {
+  const displayNodes: DirectoryTreeNode[] = [];
+  let rootFilesShown = 0;
+  let hiddenRootFiles = 0;
+
+  for (const node of nodes) {
+    if (node.type === 'directory') {
+      displayNodes.push(node);
+    } else if (isRoot && rootFilesShown < MAX_ROOT_FILES_IN_COMPRESSED_TREE) {
+      rootFilesShown++;
+      displayNodes.push(node);
+    } else if (isRoot) {
+      hiddenRootFiles++;
+    }
+  }
+  if (hiddenRootFiles > 0) {
+    displayNodes.push({
+      name: `... (+${hiddenRootFiles} more root files; use get_module_details)`,
+      type: 'file',
+    });
+  }
+
+  for (let i = 0; i < displayNodes.length; i++) {
+    const node = displayNodes[i];
+    const isLast = i === displayNodes.length - 1;
+    const nodePrefix = isLast ? '└── ' : '├── ';
+    const childPrefix = isLast ? '    ' : REPO_MAP_CONFIG.tree_indent;
+
+    if (node.type === 'directory') {
+      lines.push(`${prefix}${nodePrefix}${node.name}/ [${countTreeFiles(node)} files]`);
+      if (node.children && node.children.length > 0) {
+        formatTreeCompressed(node.children, lines, prefix + childPrefix, false);
+      }
+    } else {
+      lines.push(`${prefix}${nodePrefix}${node.name}`);
+    }
+  }
 }
 
 /**
@@ -120,9 +196,30 @@ function formatTreeOnly(
   lines: string[],
   prefix: string
 ): void {
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
-    const isLast = i === nodes.length - 1;
+  let shownFiles = 0;
+  let hiddenFiles = 0;
+  const displayNodes: DirectoryTreeNode[] = [];
+
+  for (const node of nodes) {
+    if (node.type === 'directory') {
+      displayNodes.push(node);
+    } else if (shownFiles < MAX_TREE_FILES_PER_DIR) {
+      shownFiles++;
+      displayNodes.push(node);
+    } else {
+      hiddenFiles++;
+    }
+  }
+  if (hiddenFiles > 0) {
+    displayNodes.push({
+      name: `... (+${hiddenFiles} more files; use get_module_details)`,
+      type: 'file',
+    });
+  }
+
+  for (let i = 0; i < displayNodes.length; i++) {
+    const node = displayNodes[i];
+    const isLast = i === displayNodes.length - 1;
     const nodePrefix = isLast ? '└── ' : '├── ';
     const childPrefix = isLast ? '    ' : REPO_MAP_CONFIG.tree_indent;
 
@@ -175,17 +272,28 @@ export function buildCoreSignatures(
 
   for (const symbol of coreSymbols) {
     const refCount = refMap[symbol.file] || 0;
+    const exports = symbol.exports.slice(0, REPO_MAP_CONFIG.max_core_exports);
+    const functions = symbol.functions.slice(0, REPO_MAP_CONFIG.max_core_functions);
 
     lines.push(`├── ${symbol.file} [Ref: ${refCount}]`);
 
-    // Add exports only (no functions body)
-    for (const exp of symbol.exports) {
+    for (const exp of exports) {
       const trimmed = trimSignature(exp, REPO_MAP_CONFIG.max_signature_length);
       lines.push(`│   [Export] ${trimmed}`);
     }
 
-    // Empty line after file
-    if (symbol.exports.length > 0) {
+    for (const fn of functions) {
+      const trimmed = trimSignature(fn.signature, REPO_MAP_CONFIG.max_signature_length);
+      lines.push(`│   [Fn] ${trimmed}`);
+    }
+
+    const hiddenCount =
+      (symbol.exports.length - exports.length) + (symbol.functions.length - functions.length);
+    if (hiddenCount > 0) {
+      lines.push(`│   ... ${hiddenCount} more signatures (use get_module_details)`);
+    }
+
+    if (exports.length > 0 || functions.length > 0 || hiddenCount > 0) {
       lines.push('│');
     }
   }

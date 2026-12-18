@@ -7,8 +7,16 @@
  */
 
 import type { ToolDefinition, ToolInputParams, ToolContext, ToolResult } from '@open-zread/agent-sdk';
-import { loadCachedSymbols } from '@open-zread/utils';
+import { loadCachedManifest, loadCachedSymbols } from '@open-zread/utils';
 import { buildDirectoryTreeOnly, buildCoreSignatures, buildModuleDetails } from '@open-zread/repo-analyzer';
+
+const MAX_TOOL_CONTENT_CHARS = 24000;
+
+function clampToolContent(content: string, hint: string): string {
+  if (content.length <= MAX_TOOL_CONTENT_CHARS) return content;
+  const omitted = content.length - MAX_TOOL_CONTENT_CHARS;
+  return `${content.slice(0, MAX_TOOL_CONTENT_CHARS)}\n\n... [output truncated: ${omitted} chars omitted; ${hint}]`;
+}
 
 /**
  * Layer 1: Get Directory Tree Tool
@@ -32,7 +40,10 @@ export const GetDirectoryTreeTool: ToolDefinition = {
   },
   async call(_input: ToolInputParams, _context: ToolContext): Promise<ToolResult> {
     try {
-      const symbols = await loadCachedSymbols();
+      const [symbols, manifest] = await Promise.all([
+        loadCachedSymbols(),
+        loadCachedManifest(),
+      ]);
 
       if (!symbols || symbols.symbols.length === 0) {
         return {
@@ -42,12 +53,31 @@ export const GetDirectoryTreeTool: ToolDefinition = {
         };
       }
 
-      const output = buildDirectoryTreeOnly(symbols);
+      const manifestFiles = manifest?.files.map(file => file.path) ?? [];
+      const output = buildDirectoryTreeOnly(symbols, manifestFiles);
+      const coverageLines: string[] = [];
+
+      if (symbols.coverage) {
+        const { totalFiles, parsedFiles, skippedFiles, missingParsers, skippedByLanguage } = symbols.coverage;
+        coverageLines.push(
+          '',
+          `[Parse Coverage] parsed ${parsedFiles}/${totalFiles} files; skipped ${skippedFiles} files.`
+        );
+        const skippedList = Object.entries(skippedByLanguage)
+          .map(([language, count]) => `${language}=${count}`)
+          .join(', ');
+        if (skippedList) {
+          coverageLines.push(`[Parse Coverage] skipped by language: ${skippedList}`);
+        }
+        if (missingParsers.length > 0) {
+          coverageLines.push(`[Parse Coverage] missing parsers: ${missingParsers.join(', ')}`);
+        }
+      }
 
       return {
         type: 'tool_result',
         tool_use_id: '',
-        content: output.content
+        content: output.content + coverageLines.join('\n')
       };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
@@ -65,11 +95,12 @@ export const GetDirectoryTreeTool: ToolDefinition = {
  * Layer 2: Get Core Signatures Tool
  *
  * 生成核心文件签名（Ref >= threshold）。
- * 仅包含导出签名，用于 AI 理解核心 API 边界。
+ * 仅包含高引用文件的导出声明与关键函数签名。
+ * 用于 AI 理解核心 API 边界。
  */
 export const GetCoreSignaturesTool: ToolDefinition = {
   name: 'get_core_signatures',
-  description: '获取核心文件签名（高引用文件，Ref >= 5）。仅显示导出签名，不含函数体。用于理解核心 API 边界。需要先运行 CLI 生成缓存。',
+  description: '获取核心文件签名（高引用文件，Ref >= 5）。显示导出声明与关键函数签名（不含函数体，超额截断），用于理解核心 API 边界。需要先运行 CLI 生成缓存。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -105,8 +136,11 @@ export const GetCoreSignaturesTool: ToolDefinition = {
         type: 'tool_result',
         tool_use_id: '',
         content: JSON.stringify({
-          coreSignatures: output.content,
-          coreFiles: output.files,
+          coreSignatures: clampToolContent(
+            output.content,
+            'use get_module_details on specific subdirectories for full symbols'
+          ),
+          coreFiles: output.files.slice(0, 60),
           threshold: output.threshold,
           coreFileCount: output.files.length,
         }, null, 2),
@@ -176,7 +210,10 @@ export const GetModuleDetailsTool: ToolDefinition = {
       return {
         type: 'tool_result',
         tool_use_id: '',
-        content: output.content
+        content: clampToolContent(
+          output.content,
+          'use a narrower modulePath (specific subdirectory shown above) or get_core_signatures'
+        )
       };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)

@@ -28,6 +28,13 @@ interface WikiPage {
   section: string;
   group?: string;
   level: string;
+  type?: string;
+  track?: string;
+  order?: number;
+  summary?: string;
+  prerequisites?: string[];
+  next?: string[];
+  related?: string[];
   associatedFiles?: string[];
 }
 

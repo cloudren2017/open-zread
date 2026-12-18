@@ -1,6 +1,6 @@
 export const SCANNER_CONFIG = {
   max_workers: 4,
-  max_file_size: 1024 * 1024,
+  max_file_size: 4 * 1024 * 1024,
   // 按顺序读取根目录下的忽略文件，语法同 .gitignore
   ignore_files: ['.gitignore', '.svnignore', '.open-zread-ignore'],
   ignore_patterns: [
@@ -37,9 +37,14 @@ export const LANGUAGE_MAP: Record<string, string> = {
   '.kt': 'kotlin',
   '.rs': 'rust',
   '.c': 'c',
+  '.cc': 'cpp',
   '.cpp': 'cpp',
-  '.h': 'c',
+  '.cxx': 'cpp',
+  '.h': 'cpp',
+  '.hh': 'cpp',
   '.hpp': 'cpp',
+  '.hxx': 'cpp',
+  '.cu': 'cpp',
   '.cs': 'csharp',
   '.rb': 'ruby',
   '.php': 'php',

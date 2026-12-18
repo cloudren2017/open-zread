@@ -18,6 +18,7 @@ import {
   GenerateSyncBlueprintTool,
   ValidateBlueprintTool,
 } from '../tools/output-tools.js';
+import { AuditCoverageTool } from '../tools/coverage-tools.js';
 import {
   GetCoreSignaturesTool,
   GetDirectoryTreeTool,
@@ -34,6 +35,7 @@ const SYNC_TOOLS = [
   GetModuleDetailsTool,
   GenerateSyncBlueprintTool,
   ValidateBlueprintTool,
+  AuditCoverageTool,
   FileReadTool,
   FileWriteTool,
   FileEditTool,

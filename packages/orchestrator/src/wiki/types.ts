@@ -6,6 +6,7 @@
 
 import type { WikiPage } from '@open-zread/types';
 import type { TokenUsage } from '@open-zread/agent-sdk';
+import type { WikiValidationReport } from './wiki-validator.js';
 
 // ==================== 进度状态（批量回调） ====================
 
@@ -65,6 +66,8 @@ export interface WikiResult {
   durationMs: number;
   /** Individual page results */
   results: PageResult[];
+  /** Post-generation wiki validation report */
+  validation?: WikiValidationReport;
 }
 
 // ==================== 细粒度事件（实时回调） ====================
@@ -126,6 +129,8 @@ export interface GenerateWikiOptions {
   pages?: WikiPage[];
   /** Custom concurrency limit (overrides config) */
   maxConcurrent?: number;
+  /** Max agent turns per page (default: 90) */
+  maxTurns?: number;
   /** 细粒度事件回调（实时） */
   onEvent?: (event: ArticleEventPayload) => void;
   /** Progress callback for CLI display (batch) */

@@ -15,6 +15,28 @@ export type { WikiResult, ProgressState, PageResult, GenerateWikiOptions, Articl
 export { syncWiki } from './wiki/sync-wiki.js'
 export type { SyncResult } from './wiki/sync-wiki.js'
 
+// Validation & QA
+export { validatePageContent, formatContentValidationErrors } from './tools/content-validation.js'
+export type {
+  PageContentIssue,
+  PageContentIssueType,
+  PageContentValidationResult,
+  SourceFileState,
+  ValidatePageContentOptions,
+} from './tools/content-validation.js'
+export { validateBlueprintPages } from './tools/blueprint-validation.js'
+export type { BlueprintValidationReport } from './tools/blueprint-validation.js'
+export { validateWiki, formatWikiValidationSummary } from './wiki/wiki-validator.js'
+export type {
+  WikiValidationReport,
+  WikiValidationIssue,
+  PageValidationStats,
+  ValidateWikiOptions,
+} from './wiki/wiki-validator.js'
+export { AuditCoverageTool } from './tools/coverage-tools.js'
+export { createWritePageTool, WritePageTool } from './tools/page-tools.js'
+export type { WritePageToolOptions } from './tools/page-tools.js'
+
 // Types
 export * from './types.js'
 

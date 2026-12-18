@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useCallback, useState, type ElementType, type HTMLAttributes, type ClassAttributes } from "react";
+import { useNavigate } from "react-router";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSlug from "rehype-slug";
@@ -239,6 +240,7 @@ export function MarkdownRenderer({
 }: MarkdownRendererProps) {
   const mermaidRef = useRef<HTMLDivElement>(null);
   const headings = useTableOfContents(content);
+  const navigate = useNavigate();
 
   useEffect(() => {
     onReferencesFound(parseReferences(content));
@@ -385,6 +387,22 @@ export function MarkdownRenderer({
                 >
                   {children}
                 </SourceCodeLink>
+              );
+            }
+
+            const isInternalPage = href && href.startsWith('/') && !href.startsWith('//');
+            if (isInternalPage) {
+              return (
+                <a
+                  href={href}
+                  className="text-cyan-600 underline hover:text-cyan-700"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    navigate(href);
+                  }}
+                >
+                  {children}
+                </a>
               );
             }
 

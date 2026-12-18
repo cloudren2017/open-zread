@@ -8,6 +8,7 @@ import { FileEditTool, FileReadTool, FileWriteTool, GlobTool, GrepTool } from '@
 import { createAgent } from './agents/create-agent';
 import GenerateCatalog from './prompts/generate-catalog';
 import { GenerateBlueprintTool, ValidateBlueprintTool } from './tools/output-tools.js';
+import { AuditCoverageTool } from './tools/coverage-tools.js';
 import { GetCoreSignaturesTool, GetDirectoryTreeTool, GetModuleDetailsTool } from './tools/repo-map-tools.js';
 import type { BlueprintResult, CatalogEvent } from './types.js';
 
@@ -20,6 +21,7 @@ const BLUEPRINT_TOOLS = [
   // 输出工具
   GenerateBlueprintTool,     // 生成 wiki.json
   ValidateBlueprintTool,     // 验证蓝图
+  AuditCoverageTool,         // 覆盖审计
   // 基础工具
   FileReadTool,
   FileWriteTool,

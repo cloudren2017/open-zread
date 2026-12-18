@@ -1,6 +1,6 @@
 import Parser from 'web-tree-sitter';
 import { join } from 'path';
-import type { FileManifest, SymbolManifest, SymbolInfo } from '@open-zread/types';
+import type { FileManifest, ParseCoverage, SymbolManifest, SymbolInfo } from '@open-zread/types';
 import { logger, getProjectRoot, readTextFile } from '@open-zread/utils';
 import { isLanguageSupported } from './language-map';
 import { loadParsers } from './wasm-loader';
@@ -57,12 +57,20 @@ const SCM_QUERIES: Record<string, string> = {
   c: `
     (preproc_include) @import
     (function_definition) @fn
+    (declaration declarator: (function_declarator) @fn_declarator) @decl
     (struct_specifier name: (type_identifier) @struct_name) @struct
+    (enum_specifier name: (type_identifier) @enum_name) @enum
+    (type_definition declarator: (type_identifier) @typedef_name) @typedef
   `,
   cpp: `
     (preproc_include) @import
     (function_definition) @fn
+    (declaration declarator: (function_declarator) @fn_declarator) @decl
+    (field_declaration declarator: (function_declarator) @fn_declarator) @decl
     (class_specifier name: (type_identifier) @class_name) @class
+    (struct_specifier name: (type_identifier) @struct_name) @struct
+    (enum_specifier name: (type_identifier) @enum_name) @enum
+    (type_definition declarator: (type_identifier) @typedef_name) @typedef
   `,
   csharp: `
     (using_directive) @import
@@ -100,12 +108,53 @@ function resolveFunctionName(node: Parser.SyntaxNode): string {
 
   const declarator = node.childForFieldName('declarator');
   if (declarator) {
+    if (declarator.type === 'function_declarator') {
+      return resolveFunctionNameFromDeclarator(declarator);
+    }
     const innerDecl = declarator.childForFieldName('declarator');
     if (innerDecl) return innerDecl.text;
     if (declarator.type === 'identifier') return declarator.text;
   }
 
   return 'anonymous';
+}
+
+function resolveFunctionNameFromDeclarator(declarator: Parser.SyntaxNode): string {
+  const inner = declarator.childForFieldName('declarator');
+  if (inner) return inner.text;
+
+  const text = declarator.text.replace(/\s+/g, ' ').trim();
+  const parenIndex = text.indexOf('(');
+  return parenIndex > 0 ? text.slice(0, parenIndex).trim() : 'anonymous';
+}
+
+function normalizeSignature(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+function extractDeclarationSignature(node: Parser.SyntaxNode): string {
+  const parent = node.parent;
+  const sourceNode = parent && (parent.type === 'declaration' || parent.type === 'field_declaration')
+    ? parent
+    : node;
+  return normalizeSignature(sourceNode.text).replace(/;\s*$/, '').trim();
+}
+
+function extractTypeDeclarationSignature(node: Parser.SyntaxNode, kind: string): string | null {
+  const nameNode = node.childForFieldName('name');
+
+  if (kind === 'typedef') {
+    const declarator = node.childForFieldName('declarator');
+    const name = declarator?.text ?? nameNode?.text;
+    return name ? `typedef ${normalizeSignature(name)}` : null;
+  }
+
+  if (!nameNode) return null;
+
+  const body = node.childForFieldName('body');
+  if (!body) return null;
+
+  return `${kind} ${normalizeSignature(nameNode.text)}`;
 }
 
 function extractFunctionSignature(node: Parser.SyntaxNode): string {
@@ -126,7 +175,7 @@ function extractFunctionSignature(node: Parser.SyntaxNode): string {
 
   // Fallback: no body field found, use first line
   const firstLine = node.text.split('\n')[0].trim();
-  return firstLine;
+  return normalizeSignature(firstLine);
 }
 
 /**
@@ -190,6 +239,14 @@ function extractWithQuery(
     const imports: string[] = [];
     const exports: string[] = [];
     const functions: Array<{ name: string; signature: string }> = [];
+    const seenFunctions = new Set<string>();
+    const addFunction = (fnName: string, signature: string): void => {
+      const normalized = normalizeSignature(signature);
+      const key = `${fnName}|${normalized}`;
+      if (seenFunctions.has(key)) return;
+      seenFunctions.add(key);
+      functions.push({ name: fnName, signature: normalized });
+    };
 
     for (const match of matches) {
       for (const capture of match.captures) {
@@ -197,14 +254,16 @@ function extractWithQuery(
         const name = capture.name;
 
         if (name === 'import') {
-          imports.push(node.text);
+          imports.push(node.text.trim());
         } else if (name === 'export') {
           exports.push(extractExportFromNode(node));
         } else if (name === 'fn' || name === 'method') {
-          functions.push({
-            name: resolveFunctionName(node),
-            signature: extractFunctionSignature(node),
-          });
+          addFunction(resolveFunctionName(node), extractFunctionSignature(node));
+        } else if (name === 'fn_declarator') {
+          addFunction(resolveFunctionNameFromDeclarator(node), extractDeclarationSignature(node));
+        } else if (name === 'class' || name === 'struct' || name === 'enum' || name === 'typedef') {
+          const signature = extractTypeDeclarationSignature(node, name);
+          if (signature) exports.push(signature);
         }
       }
     }
@@ -222,13 +281,13 @@ function extractBasic(tree: Parser.Tree): { imports: string[]; exports: string[]
   const functions: Array<{ name: string; signature: string }> = [];
 
   for (const child of tree.rootNode.children) {
-    if (child.type === 'import_statement' || child.type === 'import_declaration') {
-      imports.push(child.text);
+    if (child.type === 'import_statement' || child.type === 'import_declaration' || child.type === 'preproc_include') {
+      imports.push(child.text.trim());
     }
     if (child.type.startsWith('export')) {
       exports.push(extractExportFromNode(child));
     }
-    if (child.type === 'function_declaration') {
+    if (child.type === 'function_declaration' || child.type === 'function_definition') {
       const nameNode = child.childForFieldName('name');
       if (nameNode) {
         functions.push({
@@ -240,6 +299,67 @@ function extractBasic(tree: Parser.Tree): { imports: string[]; exports: string[]
   }
 
   return { imports, exports, functions };
+}
+
+const COMMENT_BLOCK_TYPES = new Set(['function_definition', 'method_definition', 'class_definition', 'block']);
+
+function stripCommentDecorations(text: string): string {
+  return text
+    .split('\n')
+    .map(line => line
+      .replace(/^\s*\/\//, '')
+      .replace(/^\s*\/\*+/, '')
+      .replace(/^\s*\*+\/?/, '')
+      .replace(/^\s*#\s?/, '')
+      .replace(/\*+\/\s*$/, '')
+      .trim())
+    .filter(line => line.length > 0 && !/^[-=*/_`~]+$/.test(line))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractDocstrings(tree: Parser.Tree, language: string): string[] {
+  const docstrings: string[] = [];
+  const addDoc = (raw: string): void => {
+    const cleaned = stripCommentDecorations(raw).slice(0, 240);
+    if (cleaned.length < 4) return;
+    if (/^(copyright|spdx-|licensed under|all rights reserved)/i.test(cleaned)) return;
+    if (docstrings.includes(cleaned)) return;
+    docstrings.push(cleaned);
+  };
+
+  if (language === 'python') {
+    const first = tree.rootNode.namedChildren[0];
+    if (first && first.type === 'expression_statement' && first.namedChildren[0]?.type === 'string') {
+      addDoc(first.namedChildren[0].text.replace(/^[rubfRUBF]*['"]{1,3}|['"]{1,3}$/g, ''));
+    }
+  }
+
+  const collect = (node: Parser.SyntaxNode): void => {
+    for (const child of node.children) {
+      if (docstrings.length >= 3) return;
+      if (child.type === 'comment') {
+        addDoc(child.text);
+      } else if (!COMMENT_BLOCK_TYPES.has(child.type)) {
+        collect(child);
+      }
+    }
+  };
+
+  collect(tree.rootNode);
+  return docstrings;
+}
+
+function coverageFromManifest(manifest: FileManifest): ParseCoverage {
+  return {
+    totalFiles: manifest.files.length,
+    parsedFiles: 0,
+    skippedFiles: 0,
+    missingParsers: [],
+    skippedByLanguage: {},
+    failedFiles: [],
+  };
 }
 
 async function parseFile(
@@ -272,6 +392,7 @@ async function parseFile(
 
   const tree = parser.parse(source);
   const { imports, exports, functions } = extractWithQuery(tree, language, parser);
+  const docstrings = extractDocstrings(tree, language);
 
   tree.delete();
 
@@ -280,7 +401,7 @@ async function parseFile(
     exports,
     functions,
     imports,
-    docstrings: [],
+    docstrings,
   };
 }
 
@@ -294,6 +415,8 @@ export async function parseFiles(manifest: FileManifest): Promise<SymbolManifest
 
   const parsers = await loadParsers(supportedLanguages);
   const loadedParsers = [...parsers.keys()];
+  const coverage = coverageFromManifest(manifest);
+  coverage.missingParsers = supportedLanguages.filter(language => !parsers.has(language));
 
   logger.success(`Loaded ${loadedParsers.length} parsers`);
 
@@ -301,7 +424,9 @@ export async function parseFiles(manifest: FileManifest): Promise<SymbolManifest
 
   const symbols: SymbolInfo[] = [];
   for (const file of manifest.files) {
-    if (!isLanguageSupported(file.language)) {
+    if (!parsers.has(file.language)) {
+      coverage.skippedFiles++;
+      coverage.skippedByLanguage[file.language] = (coverage.skippedByLanguage[file.language] || 0) + 1;
       continue;
     }
 
@@ -309,9 +434,28 @@ export async function parseFiles(manifest: FileManifest): Promise<SymbolManifest
       const symbolInfo = await parseFile(file.path, file.language, parsers);
       if (symbolInfo) {
         symbols.push(symbolInfo);
+        coverage.parsedFiles++;
+      } else {
+        coverage.skippedFiles++;
+        coverage.skippedByLanguage[file.language] = (coverage.skippedByLanguage[file.language] || 0) + 1;
       }
     } catch {
       logger.warn(`Parse failed: ${file.path}`);
+      coverage.skippedFiles++;
+      coverage.skippedByLanguage[file.language] = (coverage.skippedByLanguage[file.language] || 0) + 1;
+      if (coverage.failedFiles.length < 20) coverage.failedFiles.push(file.path);
+    }
+  }
+
+  if (coverage.skippedFiles > 0) {
+    const byLanguage = Object.entries(coverage.skippedByLanguage)
+      .map(([language, count]) => `${language}=${count}`)
+      .join(', ');
+    logger.warn(
+      `Parsed ${coverage.parsedFiles}/${coverage.totalFiles} files; skipped ${coverage.skippedFiles} (${byLanguage})`
+    );
+    if (coverage.missingParsers.length > 0) {
+      logger.warn(`Missing parsers: ${coverage.missingParsers.join(', ')}`);
     }
   }
 
@@ -320,6 +464,7 @@ export async function parseFiles(manifest: FileManifest): Promise<SymbolManifest
   return {
     symbols,
     loadedParsers,
+    coverage,
   };
 }
 

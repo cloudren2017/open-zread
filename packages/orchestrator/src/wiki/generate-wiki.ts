@@ -14,16 +14,46 @@ import pLimit from 'p-limit';
 import { loadWikiBlueprint, logger } from '@open-zread/utils';
 import { createAgent } from '../agents/create-agent.js';
 import { FileEditTool, FileReadTool, GlobTool, GrepTool } from '@open-zread/agent-sdk';
-import { WritePageTool } from '../tools/page-tools.js';
-import PageAgentPrompt from '../prompts/page-agent';
+import { createWritePageTool } from '../tools/page-tools.js';
+import PageAgentPrompt, { PAGE_TYPE_TEMPLATES } from '../prompts/page-agent';
 import type { WikiPage } from '@open-zread/types';
 import type { WikiResult, ProgressState, PageResult, GenerateWikiOptions, ArticleEventPayload } from './types.js';
+import { validateWiki, formatWikiValidationSummary, type WikiValidationReport } from './wiki-validator.js';
+
+function formatPageRef(slug: string, pagesBySlug: Map<string, WikiPage>): string {
+  const target = pagesBySlug.get(slug);
+  return target ? `${slug}（${target.title}）` : slug;
+}
+
+function formatPageRefs(slugs: string[] | undefined, pagesBySlug: Map<string, WikiPage>): string {
+  if (!slugs || slugs.length === 0) return '（无）';
+  return slugs.map(slug => formatPageRef(slug, pagesBySlug)).join('、');
+}
 
 /**
  * Build page-specific prompt
  */
-function buildPagePrompt(page: WikiPage): string {
+function buildPagePrompt(page: WikiPage, allPages: WikiPage[]): string {
   const associatedFilesList = page.associatedFiles?.map(f => `- ${f}`).join('\n') || '（无关联路径）';
+  const pagesBySlug = new Map(allPages.map(p => [p.slug, p]));
+  const pageType = page.type ?? 'architecture';
+  const typeTemplate = PAGE_TYPE_TEMPLATES[pageType];
+
+  const catalogRows = allPages.map(p => {
+    const summary = (p.summary ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+    const title = p.title.replace(/\|/g, '\\|');
+    const section = p.section.replace(/\|/g, '\\|');
+    const type = p.type ?? 'architecture';
+    const track = p.track ?? '-';
+    const order = p.order ?? '-';
+    return `| ${p.slug} | ${title} | ${type} | ${track} | ${order} | ${section} | ${summary || '-'} |`;
+  }).join('\n');
+
+  const catalog = [
+    '| slug | 标题 | 类型 | 路径 | 顺序 | 章节 | 摘要 |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    catalogRows
+  ].join('\n');
 
   return `${PageAgentPrompt}
 
@@ -36,9 +66,29 @@ function buildPagePrompt(page: WikiPage): string {
 **文件名**: ${page.file}
 **章节**: ${page.section}
 **难度**: ${page.level}
+**类型**: ${pageType}
+**学习路径**: ${page.track ?? '（未指定）'}
+**路径顺序**: ${page.order ?? '（未指定）'}
+**摘要**: ${page.summary ?? '（未指定）'}
+
+**前置页面**: ${formatPageRefs(page.prerequisites, pagesBySlug)}
+**下一步页面**: ${formatPageRefs(page.next, pagesBySlug)}
+**相关页面**: ${formatPageRefs(page.related, pagesBySlug)}
 
 **关联路径**:
 ${associatedFilesList}
+
+---
+
+## 全站目录（跨页链接只能使用下表中的 slug，格式 [标题](/slug)）
+
+${catalog}
+
+---
+
+## 本页类型模板（${pageType}）
+
+${typeTemplate}
 
 ---
 
@@ -52,7 +102,7 @@ ${associatedFilesList}
 
 输出文件将写入: \`.open-zread/wiki/${page.section}/${page.file}\`
 
-请按照三步工作流执行，最后使用 write_page 输出文档（务必传入完整的 file 和 section 参数）。`;
+请阅读当前页面任务、全站目录、本页类型模板与关联源码，产出高质量 Markdown 文档，最后使用 write_page 输出文档（务必传入完整的 file 和 section 参数）。`;
 }
 
 /**
@@ -71,14 +121,24 @@ export async function generateWikiContent(options?: GenerateWikiOptions): Promis
 
   // Load blueprint or use provided pages
   let pages: WikiPage[];
+  let allPages: WikiPage[];
   if (options?.pages && options.pages.length > 0) {
     pages = options.pages;
+    try {
+      const blueprint = await loadWikiBlueprint(options?.blueprintPath);
+      allPages = blueprint.pages.length > 0 ? blueprint.pages : pages;
+    } catch {
+      allPages = pages;
+    }
   } else {
     const blueprint = await loadWikiBlueprint(options?.blueprintPath);
     pages = blueprint.pages;
+    allPages = pages;
   }
 
   logger.info(`开始生成 Wiki 内容：${pages.length} 个页面，并发数 ${maxConcurrent}`);
+
+  const allowedSlugs = allPages.map(p => p.slug);
 
   // 3. Create concurrency limiter
   const limit = pLimit(maxConcurrent);
@@ -109,16 +169,22 @@ export async function generateWikiContent(options?: GenerateWikiOptions): Promis
       try {
 
         // 使用 createAgent，通过 onEvent 回调发射细粒度事件
+        const writePageTool = createWritePageTool({
+          expectedPage: page,
+          allowedSlugs,
+          strictWarnings: true,
+        });
+
         const result = await createAgent({
           tools: [
             FileReadTool,
             FileEditTool,
             GlobTool,
             GrepTool,
-            WritePageTool
+            writePageTool
           ],
-          prompts: buildPagePrompt(page),
-          maxTurns: 60,
+          prompts: buildPagePrompt(page, allPages),
+          maxTurns: options?.maxTurns ?? 90,
           // 通过 onEvent 将 CatalogEvent 转换为 ArticleEventPayload
           onEvent: (catalogEvent) => {
             // 将 CatalogEvent 转换为 ArticleEventPayload
@@ -246,11 +312,24 @@ export async function generateWikiContent(options?: GenerateWikiOptions): Promis
     `Wiki 内容生成完成：${progress.completed}/${progress.total} 成功，${progress.failed} 失败 (${durationMs}ms)`
   );
 
+  let validation: WikiValidationReport | undefined;
+  try {
+    validation = await validateWiki({ removeOrphans: true });
+    logger.info(`\n${formatWikiValidationSummary(validation)}`);
+    if (!validation.ok) {
+      logger.warn('Wiki 生成后校验未通过，请查看上方校验报告并修复失败页面');
+    }
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.warn(`Wiki 生成后校验执行失败: ${message}`);
+  }
+
   return {
     total: pages.length,
     completed: progress.completed,
     failed: progress.failed,
     durationMs,
     results: progress.results,
+    validation,
   };
 }

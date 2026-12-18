@@ -6,6 +6,55 @@ import type { ToolDefinition, ToolInputParams, ToolContext, ToolResult } from '@
 import { generateWikiJson, loadConfig } from '@open-zread/utils'
 import type { WikiPage } from '@open-zread/types'
 import type { TechStackSummary } from '../types.js'
+import { validateBlueprintPages } from './blueprint-validation.js'
+
+type SchemaProperty = {
+  type?: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null'
+  description?: string
+  enum?: string[]
+  items?: SchemaProperty
+}
+
+const WIKI_PAGE_SCHEMA_PROPERTIES: Record<string, SchemaProperty> = {
+  slug: { type: 'string', description: '页面 slug（小写 kebab-case，如 1-project-overview）' },
+  title: { type: 'string', description: '页面标题（如 项目概览）' },
+  file: { type: 'string', description: '文件名（必须为 ${slug}.md）' },
+  section: { type: 'string', description: '所属章节（如 入门指南）' },
+  group: { type: 'string', description: '二级模块聚合（可选，如 平台接入指南）' },
+  level: { type: 'string', description: '难度等级（Beginner/Intermediate/Advanced）' },
+  type: {
+    type: 'string',
+    enum: ['overview', 'quickstart', 'howto', 'architecture', 'reference', 'troubleshooting', 'project-context'],
+    description: '页面类型，决定写作模板'
+  },
+  track: {
+    type: 'string',
+    enum: ['get-started', 'deep-dive', 'extending', 'project-context'],
+    description: '学习路径分组'
+  },
+  order: { type: 'number', description: '同 track 内的阅读顺序（非负整数）' },
+  summary: { type: 'string', description: '一句话摘要（不超过 80 字，用于目录与导航）' },
+  prerequisites: {
+    type: 'array',
+    items: { type: 'string' },
+    description: '前置页面 slug 列表'
+  },
+  next: {
+    type: 'array',
+    items: { type: 'string' },
+    description: '建议下一步阅读的页面 slug 列表'
+  },
+  related: {
+    type: 'array',
+    items: { type: 'string' },
+    description: '相关页面 slug 列表'
+  },
+  associatedFiles: {
+    type: 'array',
+    items: { type: 'string' },
+    description: '关联的源文件或目录路径（目录以 / 结尾）'
+  }
+}
 
 /**
  * Generate Blueprint Tool
@@ -24,17 +73,7 @@ export const GenerateBlueprintTool: ToolDefinition = {
         items: {
           type: 'object',
           properties: {
-            slug: { type: 'string', description: '页面 slug（如 1-project-overview）' },
-            title: { type: 'string', description: '页面标题（如 项目概览）' },
-            file: { type: 'string', description: '文件名（如 1-project-overview.md）' },
-            section: { type: 'string', description: '所属章节（如 入门指南）' },
-            group: { type: 'string', description: '二级模块聚合（可选，如 平台接入指南）' },
-            level: { type: 'string', description: '难度等级（Beginner/Intermediate/Advanced）' },
-            associatedFiles: {
-              type: 'array',
-              items: { type: 'string' },
-              description: '关联的源文件或目录路径（目录以 / 结尾）'
-            }
+            ...WIKI_PAGE_SCHEMA_PROPERTIES
           },
           required: ['slug', 'title', 'file', 'section']
         }
@@ -74,6 +113,16 @@ export const GenerateBlueprintTool: ToolDefinition = {
         }
       }
 
+      const blueprintValidation = validateBlueprintPages(pages)
+      if (blueprintValidation.errors.length > 0) {
+        return {
+          type: 'tool_result',
+          tool_use_id: '',
+          content: `蓝图元数据校验失败，请修正后重新调用 generate_blueprint:\n${blueprintValidation.errors.map(e => `- ${e}`).join('\n')}`,
+          is_error: true
+        }
+      }
+
       // Generate and save wiki.json
       const outputPath = await generateWikiJson(pages, config, techStackSummary)
 
@@ -89,7 +138,9 @@ export const GenerateBlueprintTool: ToolDefinition = {
           intermediate: pages.filter(p => p.level === 'Intermediate').length,
           advanced: pages.filter(p => p.level === 'Advanced').length
         },
-        hasAssociatedFiles: pages.filter(p => p.associatedFiles && p.associatedFiles.length > 0).length
+        stats: blueprintValidation.stats,
+        hasAssociatedFiles: pages.filter(p => p.associatedFiles && p.associatedFiles.length > 0).length,
+        warnings: blueprintValidation.warnings.length > 0 ? blueprintValidation.warnings : undefined
       }
 
       return {
@@ -116,7 +167,7 @@ export const GenerateBlueprintTool: ToolDefinition = {
  */
 export const ValidateBlueprintTool: ToolDefinition = {
   name: 'validate_blueprint',
-  description: '验证蓝图中的 associatedFiles 字段指向真实存在的文件或目录。',
+  description: '验证蓝图：页面元数据（slug/文件/type/track/order/关联页）与 associatedFiles 指向真实存在的文件或目录。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -141,6 +192,15 @@ export const ValidateBlueprintTool: ToolDefinition = {
     try {
       const pages = input.pages as unknown as WikiPage[]
       const projectRoot = input.projectRoot as unknown as string | undefined
+      if (!pages || !Array.isArray(pages) || pages.length === 0) {
+        return {
+          type: 'tool_result',
+          tool_use_id: '',
+          content: '错误: pages 数组不能为空',
+          is_error: true
+        }
+      }
+      const metadata = validateBlueprintPages(pages)
       const { stat, readdir } = await import('fs/promises')
       const { join } = await import('path')
       const { getProjectRoot } = await import('@open-zread/utils')
@@ -181,11 +241,11 @@ export const ValidateBlueprintTool: ToolDefinition = {
             if (stats.isDirectory()) {
               // 目录：统计文件数
               const files = await readdir(fullPath, { recursive: true, withFileTypes: true })
-              const tsFiles = files.filter(f => f.isFile() && (f.name.endsWith('.ts') || f.name.endsWith('.tsx') || f.name.endsWith('.js')))
+              const fileCount = files.filter(f => f.isFile()).length
               pathInfos.push({
                 path: pathStr,
                 type: 'directory',
-                fileCount: tsFiles.length
+                fileCount
               })
             } else {
               // 文件
@@ -218,21 +278,27 @@ export const ValidateBlueprintTool: ToolDefinition = {
         }
       }
 
-      const isValid = validation.invalidPages.length === 0
+      const isValid = validation.invalidPages.length === 0 && metadata.errors.length === 0
 
       return {
         type: 'tool_result',
         tool_use_id: '',
         content: JSON.stringify({
           isValid,
-          validation,
+          validation: {
+            ...validation,
+            warnings: [...metadata.warnings, ...validation.warnings]
+          },
+          metadataValidation: metadata,
           summary: {
             totalPages: pages.length,
             validPages: validation.validPages.length,
             invalidPages: validation.invalidPages.length,
-            warnings: validation.warnings.length
+            metadataErrors: metadata.errors.length,
+            warnings: metadata.warnings.length + validation.warnings.length
           }
-        }, null, 2)
+        }, null, 2),
+        is_error: !isValid
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
@@ -265,16 +331,7 @@ export const GenerateSyncBlueprintTool: ToolDefinition = {
         items: {
           type: 'object',
           properties: {
-            slug: { type: 'string' },
-            title: { type: 'string' },
-            file: { type: 'string' },
-            section: { type: 'string' },
-            group: { type: 'string' },
-            level: { type: 'string' },
-            associatedFiles: {
-              type: 'array',
-              items: { type: 'string' }
-            },
+            ...WIKI_PAGE_SCHEMA_PROPERTIES,
             status: {
               type: 'string',
               enum: ['unchanged', 'new', 'updated', 'archived'],
@@ -318,6 +375,16 @@ export const GenerateSyncBlueprintTool: ToolDefinition = {
         statusCounts[s] = (statusCounts[s] || 0) + 1
       }
 
+      const blueprintValidation = validateBlueprintPages(pages as WikiPage[])
+      if (blueprintValidation.errors.length > 0) {
+        return {
+          type: 'tool_result',
+          tool_use_id: '',
+          content: `同步蓝图元数据校验失败，请修正后重新调用 generate_sync_blueprint:\n${blueprintValidation.errors.map(e => `- ${e}`).join('\n')}`,
+          is_error: true
+        }
+      }
+
       const config = await loadConfig()
       const outputPath = await generateWikiJson(pages as WikiPage[], config, techStackSummary)
 
@@ -329,7 +396,10 @@ export const GenerateSyncBlueprintTool: ToolDefinition = {
           `- 更新: ${statusCounts.updated} 篇\n` +
           `- 归档: ${statusCounts.archived} 篇\n` +
           `- 未变更: ${statusCounts.unchanged} 篇\n` +
-          `总计: ${pages.length} 篇`
+          `总计: ${pages.length} 篇` +
+          (blueprintValidation.warnings.length > 0
+            ? `\n\n警告:\n${blueprintValidation.warnings.map(w => `- ${w}`).join('\n')}`
+            : '')
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)

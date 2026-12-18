@@ -19,6 +19,10 @@ export const REPO_MAP_CONFIG = {
   core_threshold: 3,            // 引用数 >= 3 为核心文件
   must_include_threshold: 5,    // 引用数 >= 5 必须包含
 
+  // Layer 2 每个文件最多输出的签名数量，避免公共头文件撑爆上下文
+  max_core_exports: 25,
+  max_core_functions: 15,
+
   // 格式化
   tree_indent: '│   ',          // 树状缩进
   file_prefix: '├── ',          // 文件前缀

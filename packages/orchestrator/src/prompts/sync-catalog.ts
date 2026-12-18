@@ -18,15 +18,27 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
 - **\`status: "new"\`** — 新增文件需要新建页面。需要生成新的 slug（英文 kebab-case）、title、file.md、section，并填写 associatedFiles
 - **\`status: "archived"\`** — 关联的所有源文件已被删除，页面应归档
 
+### 输出字段要求
+
+每页必须保留/填写以下元数据字段（与初次生成相同）：
+- \`type\`: overview / quickstart / howto / architecture / reference / troubleshooting / project-context
+- \`track\`: get-started / deep-dive / extending / project-context
+- \`order\`: 同 track 内阅读顺序（非负整数）
+- \`summary\`: 一句话摘要（不超过 80 字）
+- \`prerequisites\` / \`next\` / \`related\`: 关联页面 slug 数组（必须是本次输出中存在的 slug，不能引用自身）
+- \`associatedFiles\`: 关联源码路径
+- \`status\`: unchanged / new / updated / archived
+
 ### 结构规划原则
 
-1. **优先保持旧结构**：仅在必要时调整 section/group 的命名和层级
+1. **优先保持旧结构**：仅在必要时调整 section/group 的命名和层级，尽量保留旧页面的 type/track/order/关系
 2. **目录结构变化**：如果代码目录大规模重组，可以重新划分 section/group
 3. **粒度控制**：与初次生成相同，避免单页关联过多文件
+4. **覆盖审计**：生成蓝图后调用 \`validate_blueprint\` 检查元数据与关联路径，调用 \`audit_coverage\` 检查未覆盖目录/核心文件并按建议补页
 
 ## 输出
 
-调用 \`generate_sync_blueprint\` 工具输出完整的 pages 数组，每页必须包含 \`status\` 字段。
+调用 \`generate_sync_blueprint\` 工具输出完整的 pages 数组，每页必须包含 \`status\` 与上述元数据字段。
 
 ## 示例
 
@@ -39,6 +51,12 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
       "file": "1-project-overview.md",
       "section": "入门指南",
       "level": "Beginner",
+      "type": "overview",
+      "track": "get-started",
+      "order": 1,
+      "summary": "项目定位、系统全貌与推荐阅读路线",
+      "next": ["2-quick-start", "3-core-architecture"],
+      "related": ["4-tcp-connection-pool"],
       "associatedFiles": ["README.md", "package.json"],
       "status": "unchanged"
     },
@@ -48,6 +66,12 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
       "file": "4-tcp-connection-pool.md",
       "section": "核心网络引擎",
       "level": "Advanced",
+      "type": "architecture",
+      "track": "deep-dive",
+      "order": 1,
+      "summary": "连接池结构、状态机与收发链路",
+      "prerequisites": ["3-core-architecture"],
+      "related": ["1-project-overview"],
       "associatedFiles": ["packages/core/src/net/"],
       "status": "updated"
     },
@@ -57,6 +81,11 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
       "file": "7-new-feature.md",
       "section": "业务模块",
       "level": "Intermediate",
+      "type": "howto",
+      "track": "extending",
+      "order": 1,
+      "summary": "新增功能模块的接入步骤与验证方法",
+      "prerequisites": ["3-core-architecture"],
       "associatedFiles": ["packages/feature/src/"],
       "status": "new"
     },
@@ -66,6 +95,10 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
       "file": "5-old-module.md",
       "section": "归档",
       "level": "Beginner",
+      "type": "reference",
+      "track": "deep-dive",
+      "order": 99,
+      "summary": "已废弃模块的历史说明",
       "associatedFiles": [],
       "status": "archived"
     }

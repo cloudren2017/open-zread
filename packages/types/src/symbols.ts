@@ -5,6 +5,18 @@
  */
 
 /**
+ * ParseCoverage - 解析覆盖率统计
+ */
+export interface ParseCoverage {
+  totalFiles: number;
+  parsedFiles: number;
+  skippedFiles: number;
+  missingParsers: string[];
+  skippedByLanguage: Record<string, number>;
+  failedFiles: string[];
+}
+
+/**
  * SymbolManifest - Parser output
  */
 export interface SymbolManifest {
@@ -16,6 +28,7 @@ export interface SymbolManifest {
     docstrings: string[];
   }>;
   loadedParsers: string[];
+  coverage?: ParseCoverage;
 }
 
 /**

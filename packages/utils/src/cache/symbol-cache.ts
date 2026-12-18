@@ -23,6 +23,7 @@ export async function saveCachedSymbols(symbols: SymbolManifest): Promise<void> 
     generated_at: new Date().toISOString(),
     symbols: symbols.symbols,
     loadedParsers: symbols.loadedParsers,
+    coverage: symbols.coverage,
   };
 
   await writeFile(cachePath, JSON.stringify(cacheData, null, 2));
@@ -42,6 +43,7 @@ export async function loadCachedSymbols(): Promise<SymbolManifest | null> {
     return {
       symbols: data.symbols || [],
       loadedParsers: data.loadedParsers || [],
+      coverage: data.coverage,
     };
   } catch {
     return null;

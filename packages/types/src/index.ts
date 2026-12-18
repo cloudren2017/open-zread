@@ -16,10 +16,19 @@
 export type { FileManifest, FileInfo } from './manifest.js'
 
 // Symbol types
-export type { SymbolManifest, SymbolInfo } from './symbols.js'
+export type { SymbolManifest, SymbolInfo, ParseCoverage } from './symbols.js'
 
 // Wiki types
-export type { WikiPage, WikiOutput, TechStackSummary, WikiLevel, SyncPageStatus, SyncDiff } from './wiki.js'
+export type {
+  WikiPage,
+  WikiOutput,
+  TechStackSummary,
+  WikiLevel,
+  WikiPageType,
+  WikiTrack,
+  SyncPageStatus,
+  SyncDiff,
+} from './wiki.js'
 
 // Config types
 export type { AppConfig, LLMConfig, LLMApiType, ScanConfig } from './config.js'

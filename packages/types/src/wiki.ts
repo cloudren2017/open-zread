@@ -15,6 +15,19 @@ export type WikiLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 /** 同步页面变更状态 */
 export type SyncPageStatus = 'unchanged' | 'new' | 'updated' | 'archived';
 
+/** Wiki 页面体裁 */
+export type WikiPageType =
+  | 'overview'
+  | 'quickstart'
+  | 'howto'
+  | 'architecture'
+  | 'reference'
+  | 'troubleshooting'
+  | 'project-context';
+
+/** 学习路径阶段 */
+export type WikiTrack = 'get-started' | 'deep-dive' | 'extending' | 'project-context';
+
 /**
  * WikiPage - Wiki page definition
  */
@@ -29,6 +42,20 @@ export interface WikiPage {
    */
   group?: string;
   level: WikiLevel;
+  /** 页面体裁，决定页面内容模板 */
+  type?: WikiPageType;
+  /** 所属学习路径阶段 */
+  track?: WikiTrack;
+  /** 同一阶段内的阅读顺序 */
+  order?: number;
+  /** 一句话摘要，用于全站目录与跨页引用 */
+  summary?: string;
+  /** 前置阅读页面的 slug 列表 */
+  prerequisites?: string[];
+  /** 推荐后续阅读页面的 slug 列表 */
+  next?: string[];
+  /** 相关阅读页面的 slug 列表 */
+  related?: string[];
   /**
    * 关联的源文件或目录路径
    * - 文件路径: "packages/web-integration/src/index.ts"
