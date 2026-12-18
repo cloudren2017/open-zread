@@ -72,6 +72,16 @@ const SCM_QUERIES: Record<string, string> = {
     (enum_specifier name: (type_identifier) @enum_name) @enum
     (type_definition declarator: (type_identifier) @typedef_name) @typedef
   `,
+  objc: `
+    (preproc_include) @import
+    (function_definition) @fn
+    (declaration declarator: (function_declarator) @fn_declarator) @decl
+    (class_interface) @class
+    (class_implementation) @class
+    (struct_specifier name: (type_identifier) @struct_name) @struct
+    (enum_specifier name: (type_identifier) @enum_name) @enum
+    (type_definition declarator: (type_identifier) @typedef_name) @typedef
+  `,
   csharp: `
     (using_directive) @import
     (method_declaration name: (identifier) @method_name) @method
@@ -91,8 +101,8 @@ const SCM_QUERIES: Record<string, string> = {
   `,
   kotlin: `
     (import_header) @import
-    (function_declaration name: (simple_identifier) @fn_name) @fn
-    (class_declaration name: (type_identifier) @class_name) @class
+    (function_declaration (simple_identifier) @fn_name) @fn
+    (class_declaration (type_identifier) @class_name) @class
   `,
 };
 
@@ -114,6 +124,13 @@ function resolveFunctionName(node: Parser.SyntaxNode): string {
     const innerDecl = declarator.childForFieldName('declarator');
     if (innerDecl) return innerDecl.text;
     if (declarator.type === 'identifier') return declarator.text;
+  }
+
+  if (node.type === 'function_declaration') {
+    const identifier = node.namedChildren.find(child =>
+      child.type === 'simple_identifier' || child.type === 'identifier'
+    );
+    if (identifier) return identifier.text;
   }
 
   return 'anonymous';
@@ -142,6 +159,20 @@ function extractDeclarationSignature(node: Parser.SyntaxNode): string {
 
 function extractTypeDeclarationSignature(node: Parser.SyntaxNode, kind: string): string | null {
   const nameNode = node.childForFieldName('name');
+
+  if (!nameNode) {
+    const needsFallbackName = node.type === 'class_interface' ||
+      node.type === 'class_implementation' ||
+      node.type === 'class_declaration';
+    if (!needsFallbackName) {
+      if (kind !== 'typedef') return null;
+    } else {
+      const identifier = node.namedChildren.find(child =>
+        child.type === 'identifier' || child.type === 'type_identifier' || child.type === 'simple_identifier'
+      );
+      return identifier ? `${kind} ${identifier.text}` : null;
+    }
+  }
 
   if (kind === 'typedef') {
     const declarator = node.childForFieldName('declarator');

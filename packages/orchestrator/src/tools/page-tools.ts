@@ -99,6 +99,33 @@ function formatMermaidValidationError(issues: MermaidValidationIssue[]): string 
  * Path structure: .open-zread/wiki/{section}/{file}
  * Example: .open-zread/wiki/入门指南/1-project-overview.md
  */
+function formatAssociatedFilesValue(files: string[]): string {
+  const parts = files.filter(Boolean).map(entry => {
+    const basename = entry.split('/').pop() ?? entry;
+    const isFileLink = !entry.endsWith('/') && /\.[A-Za-z0-9]{1,12}$/.test(basename);
+    return isFileLink ? `[${entry}](${entry})` : `\`${entry}\``;
+  });
+  return parts.join(' · ');
+}
+
+function injectAssociatedFilesBlock(content: string, page?: WikiPage): string {
+  if (!page?.associatedFiles || page.associatedFiles.length === 0) return content;
+  if (content.includes('**本页相关源码**')) return content;
+
+  const block = `> **本页相关源码**：${formatAssociatedFilesValue(page.associatedFiles)}`;
+  const lines = content.split('\n');
+  const h1Index = lines.findIndex(line => /^#\s+/.test(line));
+  if (h1Index < 0) {
+    return `${block}\n\n${content}`;
+  }
+
+  const insertIndex = h1Index + 1;
+  const before = lines.slice(0, insertIndex);
+  const after = lines.slice(insertIndex);
+  while (after.length > 0 && after[0].trim() === '') after.shift();
+  return [...before, '', block, '', ...after].join('\n');
+}
+
 export interface WritePageToolOptions {
   expectedPage?: WikiPage;
   allowedSlugs?: string[];
@@ -178,7 +205,7 @@ async function writePage(
     ? `---\ntitle: ${JSON.stringify(title)}\nslug: ${JSON.stringify(slug)}\n---\n\n`
     : '';
 
-  const fullContent = frontmatter + content;
+  const fullContent = frontmatter + injectAssociatedFilesBlock(content, expectedPage);
   const mermaidIssues = validateMermaidContent(fullContent);
   if (mermaidIssues.length > 0) {
     return {
@@ -204,6 +231,7 @@ async function writePage(
   const contentValidation = await validatePageContent(fullContent, {
     projectRoot: context.cwd,
     allowedSlugs: options.allowedSlugs ? new Set(options.allowedSlugs) : undefined,
+    pageType: expectedPage?.type,
   });
   if (content.trim().length < 600) {
     return {
@@ -268,7 +296,7 @@ export function createWritePageTool(options: WritePageToolOptions = {}): ToolDef
   return defineTool({
     name: 'write_page',
     description: `将 Wiki 页面内容写入指定文件路径。按照章节组织目录结构。
-写入前会校验 Mermaid 代码块、源码链接/行号范围、跨页链接与路径安全性；校验失败时返回错误，需要修复后重新调用。
+写入前会自动在页面顶部注入蓝图 associatedFiles 的「本页相关源码」清单，并校验 Mermaid 代码块、源码链接/行号范围、跨页链接与路径安全性；校验失败时返回错误，需要修复后重新调用。
 输出路径: .open-zread/wiki/{section}/{file}`,
     inputSchema: {
       type: 'object',

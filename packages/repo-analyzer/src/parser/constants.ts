@@ -12,6 +12,7 @@ export const WASM_FILE_MAP: Record<string, string> = {
   java: 'tree-sitter-java.wasm',
   c: 'tree-sitter-c.wasm',
   cpp: 'tree-sitter-cpp.wasm',
+  objc: 'tree-sitter-objc.wasm',
   csharp: 'tree-sitter-c_sharp.wasm',
   ruby: 'tree-sitter-ruby.wasm',
   swift: 'tree-sitter-swift.wasm',

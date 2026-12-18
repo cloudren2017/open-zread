@@ -34,6 +34,11 @@ export default `你是一个顶级的软件架构师和代码库课程设计师�
 | **细碎的 Utils / 常量** | ✅ 允许聚合成一篇 reference/howto 页面。 |
 | 高密度的核心机制 / 关键算法（全局调度器、核心状态机、协议解析引擎、采样/量化/内存管理核心等） | 🚫 严禁降维打击：不能因为只有 1~2 个文件就淹没在宽泛的"基础工具"里。<br>✅ 策略：只要它主导了关键生命周期或数据流转，就必须独立成篇。 |
 
+**拆分触发条件（硬约束）**：
+- 单页 \`associatedFiles\` 超过 6 个路径，或单页覆盖超过 100 个源码文件，或关联 4 个以上分散目录时，优先拆分为多篇聚焦页面，而不是继续在一个页面里罗列。
+- \`audit_coverage\` 返回的 \`splitCandidates\` 必须逐项处理：拆分页面，或收窄 \`associatedFiles\` 并说明归属；不得忽略。
+- 大型子系统（如独立后端、工具链、前端应用、示例/技能目录）应按能力边界拆页，并可用 \`section-overview\` 页做章节导航。
+
 ### Step 3: 深度剖析复杂模块 (Layer 3)
 对于需要仔细了解的复杂功能模块，调用 \`get_module_details\` 获取脱水代码（导出符号、类/函数签名、注释与引用关系，无函数体）。
 
@@ -48,7 +53,9 @@ export default `你是一个顶级的软件架构师和代码库课程设计师�
 2. \`validate_blueprint\` 校验关联路径与元数据；
 3. \`audit_coverage\` 审计覆盖情况。
 
-若 \`validate_blueprint\` 报错，必须修正后重新生成。若 \`audit_coverage\` 返回未覆盖的顶层目录、核心高引用文件或大文件，必须判断是否属于应成篇的主干/子系统：属于则补充或调整页面（更新 \`associatedFiles\` 与跨页关系），然后再次调用上述三个工具确认；直到覆盖审计无重大遗漏或你能说明其已归入某页。
+若 \`validate_blueprint\` 报错，必须修正后重新生成。若 \`validate_blueprint\` 提示缺少术语表、章节导览或页面过宽，必须补齐或拆分。
+
+若 \`audit_coverage\` 返回 \`mandatoryGaps\`（强制覆盖项缺口）、\`uncoveredTopDirs\`、\`uncoveredSecondDirs\`、\`uncoveredCoreFiles\`、\`uncoveredLargeFiles\` 或 \`splitCandidates\`，必须逐项判断是否属于应成篇的主干/子系统：属于则补充或调整页面（更新 \`associatedFiles\` 与跨页关系），范围过宽则拆分页面，然后再次调用上述三个工具确认；直到覆盖审计无重大遗漏，或你能在最终说明中解释每个缺口已归入某页。
 
 ---
 
@@ -71,7 +78,10 @@ export default `你是一个顶级的软件架构师和代码库课程设计师�
 | 数据格式与转换工具 | 有 GGUF/模型格式/协议/编解码/导入导出工具时必须有页面 |
 | 公共 API 与嵌入/集成 | 有对外 C/C++/Python/HTTP API 时必须覆盖（reference 或 architecture） |
 | 服务/CLI/应用层 | 有 server、CLI、WebUI、桌面端等时必须有页面 |
-| 硬件/后端/插件机制 | 有多后端、插件注册、扩展点时必须覆盖 |
+| 应用/示例/扩展包 | 仓库存在 \`app/\`、\`apps/\`、\`tools/\`、\`examples/\`、\`pocs/\`、\`skills/\` 等目录时必须有页面承载，或在相关页面 \`associatedFiles\` 中明确覆盖（不得遗漏整个目录） |
+| 硬件/后端/插件机制 | 有多后端、插件注册、扩展点时必须覆盖；若某大目录下还有多个二级子系统（如 \`ggml/src/ggml-cuda/\`、\`ggml/src/ggml-metal/\`），必须逐个子系统覆盖，不能只写其中一两个 |
+| 术语与统一索引 | 页面数 >= 15 时必须有一篇 \`type: glossary\` 术语表，汇总关键缩写、枚举/结构体符号与跨页索引 |
+| 章节导览 | 页面数 >= 20 且 section >= 4 时，每个主要 section 必须有 \`type: section-overview\` 导览页（如未单独成页，至少覆盖所有核心 section） |
 | 扩展指南 | 有"如何新增模型/插件/适配器"的约定时必须有一篇端到端 howto |
 | 性能/基准/剖析 | 有 benchmark、profiler、性能调优文档或工具时必须覆盖 |
 | 测试/CI | 有完整测试/CI 体系时应覆盖（可合并到 howto/reference） |
@@ -86,6 +96,8 @@ export default `你是一个顶级的软件架构师和代码库课程设计师�
 - \`reference\`：参数、API、格式、工具速查，表格为主。
 - \`troubleshooting\`：按现象组织的排障指南。
 - \`project-context\`：项目动态、Issue 模式、贡献者/治理等基于事实来源的研究页。
+- \`glossary\`：统一术语表，按主题分组列出术语/缩写/代码符号/源码位置/相关页面；页面数 >= 15 时必须提供。
+- \`section-overview\`：章节导览页，说明该 section 的边界、子页面阅读顺序、核心问题地图与关键源码目录；页面数 >= 20 且 section >= 4 时每个主要 section 至少 1 篇。
 
 ### 4. 学习路径 track 与顺序 order
 每条路径按 \`order\` 从小到大阅读：
@@ -112,6 +124,11 @@ export default `你是一个顶级的软件架构师和代码库课程设计师�
 | \`3-core-architecture\` | 核心架构设计 | architecture | deep-dive | 分层、边界、数据流、关键模块与源码导航 |
 
 同时必须在 \`get-started\` 中补充构建/安装页和至少 1 篇"输入选择/配置/首次核心任务"页；在 \`deep-dive\` 中覆盖核心流水线各关键阶段；在 \`extending\` 中覆盖扩展指南与至少一类工程化页面（性能/测试/部署按项目情况选择）。
+
+### 7. 术语表与章节导览（中大型项目必须）
+- 页面数 >= 15：添加至少 1 篇 \`type: glossary\` 页面，覆盖核心缩写、格式/算法术语、关键结构体/枚举/配置键，并链接到源码符号与相关页面。
+- 页面数 >= 20 且 section >= 4：为主要 section 各添加 1 篇 \`type: section-overview\` 页面（放在该 section 靠前顺序），在页面中串起本 section 的子页面和关键源码目录。
+- 这两类页面同样需要填写 \`summary\`、\`track\`、\`order\` 与跨页关系；glossary 可不强制 \`associatedFiles\`，但应尽量引用常量/类型定义文件。
 
 ---
 
@@ -140,6 +157,7 @@ export default `你是一个顶级的软件架构师和代码库课程设计师�
 3. \`title\` 控制在 20 字以内；\`summary\` 一句话说明"讲什么 + 解决什么问题"。
 4. 页面之间必须形成有向学习路径：get-started 入口可读，deep-dive 按数据流链路衔接，extending 能从前置架构页到达。
 5. 不要把所有内容堆进 3 个概览页；也不要把每个小工具拆成独立页。高密度核心机制独立成篇，细碎工具聚合。
+6. architecture 页必须在正文包含「源码导航 / 关键实现 / 源码映射」章节；页面顶部的「本页相关源码」由系统根据 \`associatedFiles\` 自动注入，无需手写。
 
 🚨 **示例仅为 JSON 结构与命名规范演示（虚拟后台框架项目），切勿照搬名词！**
 

@@ -50,5 +50,6 @@ export const LANGUAGE_MAP: Record<string, string> = {
   '.php': 'php',
   '.swift': 'swift',
   '.m': 'objc',
+  '.mm': 'objc',
   '.scala': 'scala',
 };

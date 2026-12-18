@@ -24,7 +24,7 @@ const WIKI_PAGE_SCHEMA_PROPERTIES: Record<string, SchemaProperty> = {
   level: { type: 'string', description: '难度等级（Beginner/Intermediate/Advanced）' },
   type: {
     type: 'string',
-    enum: ['overview', 'quickstart', 'howto', 'architecture', 'reference', 'troubleshooting', 'project-context'],
+    enum: ['overview', 'quickstart', 'howto', 'architecture', 'reference', 'troubleshooting', 'project-context', 'glossary', 'section-overview'],
     description: '页面类型，决定写作模板'
   },
   track: {

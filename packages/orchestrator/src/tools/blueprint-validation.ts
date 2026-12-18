@@ -8,6 +8,8 @@ export const VALID_PAGE_TYPES: WikiPageType[] = [
   'reference',
   'troubleshooting',
   'project-context',
+  'glossary',
+  'section-overview',
 ];
 
 export const VALID_TRACKS: WikiTrack[] = [
@@ -120,8 +122,12 @@ export function validateBlueprintPages(pages: WikiPage[]): BlueprintValidationRe
       warnings.push(`${prefix} summary 超过 80 字，建议精简`);
     }
 
-    if (!page.associatedFiles || page.associatedFiles.length === 0) {
+    if (page.type === 'glossary') {
+      // glossary 可以引用常量/类型定义文件，也允许只做跨页术语索引
+    } else if (!page.associatedFiles || page.associatedFiles.length === 0) {
       warnings.push(`${prefix} 缺少 associatedFiles`);
+    } else if (page.associatedFiles.length > 6) {
+      warnings.push(`${prefix} associatedFiles 超过 6 个路径，页面可能过宽，建议拆分（可参考 audit_coverage 的 splitCandidates）`);
     }
 
     const targets = relationTargets.get(page.slug) ?? new Set<string>();
@@ -180,6 +186,25 @@ export function validateBlueprintPages(pages: WikiPage[]): BlueprintValidationRe
     for (const page of pages) {
       if (page.track === 'get-started' && page.type === 'architecture') {
         warnings.push(`[${page.slug}] 架构页放在 get-started 路径，建议改为 deep-dive 或确认其为入门导读`);
+      }
+    }
+
+    if (pages.length >= 15 && !byType['glossary']) {
+      warnings.push('目录缺少 type=glossary 的术语表页面（建议为中型以上项目添加统一术语与代码符号索引）');
+    }
+
+    const sections = [...new Set(pages.map(page => page.section).filter(Boolean))];
+    const overviewSections = new Set(
+      pages.filter(page => page.type === 'section-overview').map(page => page.section)
+    );
+    if (pages.length >= 20 && sections.length >= 4) {
+      if (overviewSections.size === 0) {
+        warnings.push('目录缺少 type=section-overview 的章节导览页（建议为主要 section 生成导览页）');
+      } else {
+        const missingOverviews = sections.filter(section => !overviewSections.has(section));
+        if (missingOverviews.length > 0) {
+          warnings.push(`以下 section 缺少 section-overview 导览页: ${missingOverviews.join(', ')}`);
+        }
       }
     }
   } else {

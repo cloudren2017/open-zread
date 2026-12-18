@@ -11,6 +11,7 @@ export const LANGUAGE_TO_PARSER: Record<string, string> = {
   java: 'java',
   c: 'c',
   cpp: 'cpp',
+  objc: 'objc',
   csharp: 'csharp',
   ruby: 'ruby',
   swift: 'swift',

@@ -173,6 +173,7 @@ export async function validateWiki(options?: ValidateWikiOptions): Promise<WikiV
     const validation = await validatePageContent(content, {
       projectRoot,
       allowedSlugs,
+      pageType: page.type,
       fileStateCache,
     });
 

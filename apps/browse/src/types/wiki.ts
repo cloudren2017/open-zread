@@ -1,7 +1,7 @@
 // apps/browse/src/types/wiki.ts
 
 export type WikiLevel = 'Beginner' | 'Intermediate' | 'Advanced';
-export type WikiPageType = 'overview' | 'quickstart' | 'howto' | 'architecture' | 'reference' | 'troubleshooting' | 'project-context';
+export type WikiPageType = 'overview' | 'quickstart' | 'howto' | 'architecture' | 'reference' | 'troubleshooting' | 'project-context' | 'glossary' | 'section-overview';
 export type WikiTrack = 'get-started' | 'deep-dive' | 'extending' | 'project-context';
 
 export interface WikiPage {

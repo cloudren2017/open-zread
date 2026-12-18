@@ -1,5 +1,6 @@
 import { readFile, stat } from 'fs/promises';
 import { join } from 'path';
+import type { WikiPageType } from '@open-zread/types';
 
 export type PageContentIssueType =
   | 'absolute-source-path'
@@ -8,7 +9,9 @@ export type PageContentIssueType =
   | 'broken-page-link'
   | 'missing-positioning'
   | 'too-few-page-links'
-  | 'missing-next-links';
+  | 'missing-next-links'
+  | 'missing-source-map'
+  | 'glossary-too-few-entries';
 
 export interface PageContentIssue {
   type: PageContentIssueType;
@@ -33,6 +36,7 @@ export interface SourceFileState {
 export interface ValidatePageContentOptions {
   projectRoot: string;
   allowedSlugs?: Set<string>;
+  pageType?: WikiPageType;
   fileStateCache?: Map<string, SourceFileState>;
 }
 
@@ -100,7 +104,10 @@ function hasPositioningParagraph(markdown: string): boolean {
   let firstH2 = lines.findIndex((line, index) => index >= start && /^##\s+/.test(line));
   if (firstH2 < 0) firstH2 = lines.length;
 
-  const section = lines.slice(start, firstH2).join('\n');
+  const section = lines
+    .slice(start, firstH2)
+    .filter(line => !line.includes('**本页相关源码**'))
+    .join('\n');
   return section.replace(/^>\s?/gm, '').trim().length >= 30;
 }
 
@@ -235,6 +242,28 @@ export async function validatePageContent(
       severity: 'warning',
       message: 'H1 与第一个 H2 之间缺少 2-4 句页面定位段（说明本页在全站/链路中的位置并链接前后页面）',
     });
+  }
+
+  if (options.pageType === 'architecture') {
+    const hasSourceMapSection = /^#{2,3}\s+.*(源码|关键实现|相关实现|代码实体|Codebase Map)/im.test(body);
+    if (!hasSourceMapSection) {
+      issues.push({
+        type: 'missing-source-map',
+        severity: 'warning',
+        message: 'architecture 页面缺少独立的源码映射章节（标题需包含「关键实现」「源码映射」「相关实现」「源码」等关键词）',
+      });
+    }
+  }
+
+  if (options.pageType === 'glossary') {
+    const tableLines = body.split('\n').filter(line => /^\|.*\|\s*$/.test(line.trim()));
+    if (tableLines.length < 5) {
+      issues.push({
+        type: 'glossary-too-few-entries',
+        severity: 'warning',
+        message: 'glossary 页面缺少足够术语表行（建议按主题分组并用表格列出术语、含义、代码符号与源码位置）',
+      });
+    }
   }
 
   if (options.allowedSlugs) {

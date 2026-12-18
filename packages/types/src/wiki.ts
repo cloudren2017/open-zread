@@ -23,7 +23,9 @@ export type WikiPageType =
   | 'architecture'
   | 'reference'
   | 'troubleshooting'
-  | 'project-context';
+  | 'project-context'
+  | 'glossary'
+  | 'section-overview';
 
 /** 学习路径阶段 */
 export type WikiTrack = 'get-started' | 'deep-dive' | 'extending' | 'project-context';

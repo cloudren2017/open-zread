@@ -21,7 +21,7 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
 ### 输出字段要求
 
 每页必须保留/填写以下元数据字段（与初次生成相同）：
-- \`type\`: overview / quickstart / howto / architecture / reference / troubleshooting / project-context
+- \`type\`: overview / quickstart / howto / architecture / reference / troubleshooting / project-context / glossary / section-overview
 - \`track\`: get-started / deep-dive / extending / project-context
 - \`order\`: 同 track 内阅读顺序（非负整数）
 - \`summary\`: 一句话摘要（不超过 80 字）
@@ -33,8 +33,8 @@ export default `你是一个顶级的软件架构师。你的任务是**同步�
 
 1. **优先保持旧结构**：仅在必要时调整 section/group 的命名和层级，尽量保留旧页面的 type/track/order/关系
 2. **目录结构变化**：如果代码目录大规模重组，可以重新划分 section/group
-3. **粒度控制**：与初次生成相同，避免单页关联过多文件
-4. **覆盖审计**：生成蓝图后调用 \`validate_blueprint\` 检查元数据与关联路径，调用 \`audit_coverage\` 检查未覆盖目录/核心文件并按建议补页
+3. **粒度控制**：与初次生成相同，避免单页关联过多文件；若 \`audit_coverage\` 返回 \`splitCandidates\`，应拆分页面或收窄 \`associatedFiles\`
+4. **覆盖审计**：生成蓝图后调用 \`validate_blueprint\` 检查元数据与关联路径，调用 \`audit_coverage\` 检查 \`mandatoryGaps\`、未覆盖目录/核心文件与 \`splitCandidates\` 并按建议补页；保留已有的 glossary / section-overview 页面，并在新增主要 section 时补齐 section-overview
 
 ## 输出
 

@@ -16,6 +16,21 @@ function isCovered(filePath: string, prefixes: string[]): boolean {
   });
 }
 
+const BUILD_FILE_RE = /(^|\/)(cmakelists\.txt|makefile|meson\.build|build\.gradle|pom\.xml|setup\.py|pyproject\.toml|package\.json|cargo\.toml|go\.mod|dockerfile)$/i;
+const TEST_FILE_RE = /(^|\/)(tests?|__tests__|\.github|ci)(\/|$)|(^|\/)(test_|.*_test\.|.*\.test\.|.*\.spec\.)/i;
+const DOC_FILE_RE = /(^|\/)readme(\.[^/]*)?$|(^|\/)(docs?|documentation)(\/|$)|(^|\/)(contributing|changelog|code_of_conduct|security)(\.[^/]*)?$/i;
+const EXAMPLE_DIR_RE = /^(examples?|samples?|demos?|pocs?|skills?)\//i;
+const APP_DIR_RE = /^(app|apps|tools|cmd|cli|bin|ui|web|frontend)\//i;
+
+function directorySignature(entry: string): string {
+  const normalized = normalizePath(entry);
+  const withoutTrailing = normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
+  const dir = normalized.endsWith('/') ? withoutTrailing : withoutTrailing.slice(0, Math.max(0, withoutTrailing.lastIndexOf('/')));
+  const parts = dir.split('/').filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? '(root)';
+  return parts.slice(0, 3).join('/');
+}
+
 export const AuditCoverageTool: ToolDefinition = {
   name: 'audit_coverage',
   description: '审计 wiki 蓝图对代码库的覆盖情况：返回未关联到任何页面的顶层/二级目录、未覆盖的高引用核心文件、未覆盖的大文件与覆盖统计。生成/修改蓝图后必须调用。',
@@ -123,6 +138,91 @@ export const AuditCoverageTool: ToolDefinition = {
         .slice(0, 10)
         .map(file => ({ path: file.path, size: file.size }));
 
+      const mandatoryChecks = [
+        { id: 'docs', label: 'README/文档体系', matcher: (file: string) => DOC_FILE_RE.test(file) },
+        { id: 'build', label: '构建与工程配置', matcher: (file: string) => BUILD_FILE_RE.test(file) },
+        { id: 'tests-ci', label: '测试与持续集成', matcher: (file: string) => TEST_FILE_RE.test(file) },
+        { id: 'examples', label: '示例/扩展/技能包', matcher: (file: string) => EXAMPLE_DIR_RE.test(file) },
+        { id: 'apps', label: '应用/CLI/服务/前端入口', matcher: (file: string) => APP_DIR_RE.test(file) },
+      ].map(check => {
+        const matchedFiles = manifest.files.filter(file => check.matcher(normalizePath(file.path)));
+        const matchedPaths = matchedFiles.map(file => file.path);
+        const covered = matchedPaths.filter(file => isCovered(file, prefixes));
+        const uncovered = matchedPaths.filter(file => !isCovered(file, prefixes));
+        return {
+          id: check.id,
+          label: check.label,
+          present: matchedFiles.length > 0,
+          covered: matchedFiles.length > 0 && covered.length > 0,
+          totalFiles: matchedFiles.length,
+          coveredFiles: covered.length,
+          sampleUncovered: uncovered.slice(0, 8),
+        };
+      });
+
+      if (uncoveredSecondDirs.length > 0) {
+        mandatoryChecks.push({
+          id: 'subsystems',
+          label: '二级子系统目录覆盖',
+          present: true,
+          covered: false,
+          totalFiles: uncoveredSecondDirs.reduce((sum, item) => sum + item.files, 0),
+          coveredFiles: 0,
+          sampleUncovered: uncoveredSecondDirs.slice(0, 8).map(item => item.dir),
+        });
+      } else {
+        mandatoryChecks.push({
+          id: 'subsystems',
+          label: '二级子系统目录覆盖',
+          present: true,
+          covered: true,
+          totalFiles: secondDirStats.size,
+          coveredFiles: [...secondDirStats.values()].filter(stat => stat.covered).length,
+          sampleUncovered: [],
+        });
+      }
+
+      const mandatoryGaps = mandatoryChecks
+        .filter(check => check.present && !check.covered)
+        .map(check => ({
+          id: check.id,
+          label: check.label,
+          totalFiles: check.totalFiles,
+          sampleUncovered: check.sampleUncovered,
+        }));
+
+      const splitCandidates = pages
+        .map(page => {
+          const entries = (page.associatedFiles ?? []).map(normalizePath).filter(Boolean);
+          const matchedFiles = allFiles.filter(file => isCovered(file, entries)).length;
+          const dirKeys = new Set(entries.map(entry => directorySignature(entry)));
+          const reasons: string[] = [];
+          if (entries.length > 6) reasons.push(`associatedFiles 有 ${entries.length} 个路径`);
+          if (entries.length >= 4 && dirKeys.size >= 4) reasons.push(`关联了 ${dirKeys.size} 个分散目录`);
+          if (matchedFiles >= 100) reasons.push(`覆盖 ${matchedFiles} 个文件，范围可能过宽`);
+          if (reasons.length === 0) return null;
+          return {
+            slug: page.slug,
+            associatedFiles: page.associatedFiles ?? [],
+            matchedFiles,
+            distinctDirs: dirKeys.size,
+            reasons,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null)
+        .sort((a, b) => b.matchedFiles - a.matchedFiles)
+        .slice(0, 12);
+
+      const parseCoverage = symbols?.coverage
+        ? {
+            parsedFiles: symbols.coverage.parsedFiles,
+            totalFiles: symbols.coverage.totalFiles,
+            skippedFiles: symbols.coverage.skippedFiles,
+            missingParsers: symbols.coverage.missingParsers,
+            skippedByLanguage: symbols.coverage.skippedByLanguage,
+          }
+        : null;
+
       const suggestions: string[] = [];
       for (const item of uncoveredTopDirs.slice(0, 8)) {
         suggestions.push(`顶层目录 ${item.dir}/ 未被任何页面覆盖（${item.files} 个文件），请判断是否需要新增页面或补充到已有页面的 associatedFiles`);
@@ -132,6 +232,15 @@ export const AuditCoverageTool: ToolDefinition = {
       }
       if (uncoveredSecondDirs.length > 0) {
         suggestions.push(`有 ${uncoveredSecondDirs.length} 个二级目录（>=3 文件）未覆盖，请检查是否遗漏子系统`);
+      }
+      for (const gap of mandatoryGaps) {
+        suggestions.push(`强制覆盖项「${gap.label}」存在未覆盖文件（共 ${gap.totalFiles} 个，例如 ${gap.sampleUncovered.slice(0, 3).join(', ') || '-'}），请补充页面或 associatedFiles`);
+      }
+      if (splitCandidates.length > 0) {
+        suggestions.push(`有 ${splitCandidates.length} 个页面覆盖范围可能过宽（见 splitCandidates），建议拆分为更聚焦的子页面`);
+      }
+      if (parseCoverage && parseCoverage.skippedFiles > 0) {
+        suggestions.push(`有 ${parseCoverage.skippedFiles} 个文件未被解析（缺失 parser 或语言不支持），请通过目录树、README/头文件人工确认这些目录没有遗漏`);
       }
 
       const report = {
@@ -144,6 +253,10 @@ export const AuditCoverageTool: ToolDefinition = {
         uncoveredSecondDirs,
         uncoveredCoreFiles,
         uncoveredLargeFiles,
+        mandatoryChecks,
+        mandatoryGaps,
+        splitCandidates,
+        parseCoverage,
         suggestions,
       };
 
