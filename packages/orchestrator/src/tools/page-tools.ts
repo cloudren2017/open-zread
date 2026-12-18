@@ -12,6 +12,7 @@ import { resolve, dirname } from 'path';
 import { defineTool, getRequiredString, getString } from '@open-zread/agent-sdk';
 import type { ToolInputParams, ToolContext } from '@open-zread/agent-sdk';
 import { ensureDir, writeTextFile } from '@open-zread/utils';
+import { extractMermaidBlocks, formatMermaidSyntaxError, validateMermaidSyntax } from './mermaid-validator.js';
 
 interface MermaidValidationIssue {
   block: number;
@@ -20,33 +21,11 @@ interface MermaidValidationIssue {
   label: string;
 }
 
-interface MermaidBlock {
-  code: string;
-  startLine: number;
-}
-
 type PageToolResult = string | { data: string; is_error?: boolean };
 
-const MERMAID_FENCE_RE = /^```[ \t]*mermaid[^\n]*\n([\s\S]*?)^```[ \t]*$/gim;
 const FLOWCHART_HEADER_RE = /^(graph|flowchart)\b/i;
 const FLOWCHART_NODE_LABEL_RE = /\b([A-Za-z_][\w-]*)\[([^\]\n]+)\]/g;
 const LABEL_REQUIRES_QUOTES_RE = /[(){}|<>]/;
-
-function extractMermaidBlocks(markdown: string): MermaidBlock[] {
-  const blocks: MermaidBlock[] = [];
-  let match: RegExpExecArray | null;
-
-  MERMAID_FENCE_RE.lastIndex = 0;
-  while ((match = MERMAID_FENCE_RE.exec(markdown)) !== null) {
-    const beforeBlock = markdown.slice(0, match.index);
-    blocks.push({
-      code: match[1],
-      startLine: beforeBlock.split('\n').length,
-    });
-  }
-
-  return blocks;
-}
 
 function isFlowchart(code: string): boolean {
   const firstMeaningfulLine = code
@@ -101,9 +80,8 @@ function formatMermaidValidationError(issues: MermaidValidationIssue[]): string 
     .join('\n');
 
   return [
-    'Mermaid validation failed.',
-    'Flowchart node labels containing characters such as (), {}, |, or HTML tags must use quoted labels.',
-    'Example: RC["reference-counter.ts<br/>引用计数器<br/>O(n) 文件索引"]',
+    'Mermaid label validation failed: flowchart labels containing characters such as (), {}, |, or HTML tags must be quoted.',
+    'Fix the labels and call write_page again. Example: RC["reference-counter.ts<br/>引用计数器<br/>O(n) 文件索引"]',
     '',
     details,
   ].join('\n');
@@ -121,6 +99,7 @@ function formatMermaidValidationError(issues: MermaidValidationIssue[]): string 
 export const WritePageTool = defineTool({
   name: 'write_page',
   description: `将 Wiki 页面内容写入指定文件路径。按照章节组织目录结构。
+写入前会用 Mermaid 官方解析器校验所有 mermaid 代码块；校验失败时返回错误，需要修复后重新调用。
 输出路径: .open-zread/wiki/{file}`,
   inputSchema: {
     type: 'object',
@@ -188,6 +167,17 @@ export const WritePageTool = defineTool({
         data: JSON.stringify({
           success: false,
           error: formatMermaidValidationError(mermaidIssues),
+        }),
+        is_error: true,
+      };
+    }
+
+    const mermaidSyntax = await validateMermaidSyntax(fullContent);
+    if (mermaidSyntax.issues.length > 0) {
+      return {
+        data: JSON.stringify({
+          success: false,
+          error: formatMermaidSyntaxError(mermaidSyntax.issues),
         }),
         is_error: true,
       };

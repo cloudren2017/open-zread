@@ -23,6 +23,8 @@
     "@open-zread/repo-analyzer": "workspace:*",
     "@open-zread/utils": "workspace:*",
     "@open-zread/types": "workspace:*",
+    "linkedom": "^0.18.15",
+    "mermaid": "^10.9.0",
     "p-limit": "^6.1.0",
     "zod": "^3.23.0"
   },
