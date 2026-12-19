@@ -118,6 +118,8 @@ export async function syncWiki(
       '## 任务',
       SyncCatalogPrompt as string,
     ].join('\n\n'),
+    // 同步规划的轮次与思考强度跟随 llm.stages.catalog 配置
+    stage: 'catalog',
     onEvent,
   });
 
